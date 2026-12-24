@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Home3D",
+        "description": "Home3D will create a one-time pairing code that is valid for 10 minutes.",
+        "data": {
+          "backend_url": "Home3D server",
+          "realtime_url": "Home3D realtime server",
+          "lan_host": "Listen address",
+          "lan_port": "Listen port",
+          "advertise": "Announce on the local network"
+        }
+      },
+      "scan": {
+        "title": "Scan with the Home3D app",
+        "description": "Scan the code in the Home3D app, or copy `{code}` into it. Then select Submit here.",
+        "data": {
+          "qr": "Pairing code",
+          "code": "Code as text"
+        }
+      },
+      "confirm": {
+        "title": "Connect to {home_name}?",
+        "description": "This Home Assistant will be linked to **{home_name}**, owned by **{owner_name}**.\n\nOwner device key: `{fingerprint}`"
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the Home3D server.",
+      "insecure_url": "The server addresses must use https:// and wss://.",
+      "not_claimed": "The code has not been scanned yet.",
+      "code_expired": "The old code expired. Here is a new one.",
+      "rate_limited": "Too many attempts. Wait a few minutes and try again."
+    },
+    "abort": {
+      "claim_invalid": "The pairing answer could not be verified. Start again.",
+      "expired": "The pairing session expired. Start again.",
+      "no_trust_roots": "This build of Home3D has no server keys built in, so it cannot check that it is talking to the real Home3D server. Install an official release.",
+      "untrusted_server": "The server could not prove that it belongs to Home3D. Check the server address, or update the integration."
+    }
+  },
+  "entity": {
+    "switch": {
+      "remote_access": {
+        "name": "Allow remote access"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home3D options",
+        "data": {
+          "share_presence": "Share cameras, people and device trackers"
+        },
+        "data_description": {
+          "share_presence": "Off by default. When on, these entities are listed in Home3D, and the owner decides who may see them. Coordinates are never sent."
+        }
+      }
+    }
+  },
+  "issues": {
+    "link_frozen": {
+      "title": "Home3D is paused: the owner has to confirm",
+      "description": "Home3D stopped the connection to **{home_name}** because this Home Assistant did not show the expected connection token. This happens after restoring a backup, or when a copy of this Home Assistant is running somewhere else.\n\nThe owner of the home can confirm the connection in the Home3D app. If nobody restored a backup, find out where the copy is running first.\n\nThis message goes away by itself within a minute after the confirmation."
+    }
+  }
+}

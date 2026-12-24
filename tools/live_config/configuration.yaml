@@ -1,0 +1,76 @@
+# For live_ha.sh. Deliberately NO default_config: it would load zeroconf, ssdp, dhcp, bluetooth,
+# which talk to the real LAN.
+homeassistant:
+  name: Home3D test home
+  unit_system: metric
+  time_zone: UTC
+  latitude: 0
+  longitude: 0
+  elevation: 0
+  country: CA
+  currency: CAD
+
+# HTTP settings (127.0.0.1:18123) are not here: HA 2026.12 reads them from .storage/http, see live_ha.sh.
+
+frontend:
+demo:
+
+recorder:
+  commit_interval: 1
+
+logger:
+  default: warning
+  logs:
+    custom_components.home3d: debug
+
+input_boolean:
+  auto_garage:
+    name: Auto garage door
+
+input_number:
+  bedroom_temperature:
+    initial: 21
+    min: 0
+    max: 40
+    step: 0.1
+
+input_text:
+  front_lock:
+    initial: locked
+  garage:
+    initial: closed
+
+template:
+  # demo's own locks have no unique_id, so Home3D does not list them
+  - lock:
+      - name: Home Front Door
+        unique_id: home_front_door
+        state: "{{ states('input_text.front_lock') }}"
+        lock:
+          action: input_text.set_value
+          target: { entity_id: input_text.front_lock }
+          data: { value: locked }
+        unlock:
+          action: input_text.set_value
+          target: { entity_id: input_text.front_lock }
+          data: { value: unlocked }
+  - cover:
+      - name: Home Garage
+        unique_id: home_garage
+        device_class: garage
+        state: "{{ states('input_text.garage') }}"
+        open_cover:
+          action: input_text.set_value
+          target: { entity_id: input_text.garage }
+          data: { value: open }
+        close_cover:
+          action: input_text.set_value
+          target: { entity_id: input_text.garage }
+          data: { value: closed }
+  - sensor:
+      - name: Home Bedroom Temperature
+        unique_id: home_bedroom_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.bedroom_temperature') }}"

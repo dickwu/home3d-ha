@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "连接 Home3D",
+        "description": "Home3D 会生成一个 10 分钟内有效的一次性配对码。",
+        "data": {
+          "backend_url": "Home3D 服务器",
+          "realtime_url": "Home3D 实时服务器",
+          "lan_host": "监听地址",
+          "lan_port": "监听端口",
+          "advertise": "在内网广播"
+        }
+      },
+      "scan": {
+        "title": "用 Home3D App 扫码",
+        "description": "在 Home3D App 里扫描二维码，或把 `{code}` 复制进去，然后点“提交”。",
+        "data": {
+          "qr": "配对码",
+          "code": "配对码文字"
+        }
+      },
+      "confirm": {
+        "title": "连接到“{home_name}”？",
+        "description": "这台 Home Assistant 将绑定到 **{home_name}**，所有者是 **{owner_name}**。\n\n所有者设备公钥：`{fingerprint}`"
+      }
+    },
+    "error": {
+      "cannot_connect": "连不上 Home3D 服务器。",
+      "insecure_url": "服务器地址必须是 https:// 和 wss://。",
+      "not_claimed": "配对码还没有被扫描。",
+      "code_expired": "旧的配对码已过期，这是新的。",
+      "rate_limited": "尝试次数过多，请过几分钟再试。"
+    },
+    "abort": {
+      "claim_invalid": "配对结果验证失败，请重新开始。",
+      "expired": "配对会话已过期，请重新开始。",
+      "no_trust_roots": "这个版本的 Home3D 没有内置服务器公钥，无法确认连接的是真正的 Home3D 服务器。请安装正式发布的版本。",
+      "untrusted_server": "服务器无法证明自己属于 Home3D。请检查服务器地址，或更新本集成。"
+    }
+  },
+  "entity": {
+    "switch": {
+      "remote_access": {
+        "name": "允许外网访问"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home3D 选项",
+        "data": {
+          "share_presence": "共享摄像头、人员和设备追踪器"
+        },
+        "data_description": {
+          "share_presence": "默认关闭。打开后，这些实体会列在 Home3D 里，由所有者决定谁能看到。经纬度坐标不会发送。"
+        }
+      }
+    }
+  },
+  "issues": {
+    "link_frozen": {
+      "title": "Home3D 已暂停：需要所有者确认",
+      "description": "Home3D 停止了与“**{home_name}**”的连接，因为这台 Home Assistant 没有出示预期的连接令牌。从备份恢复之后，或者有一份副本在别处运行时，会出现这种情况。\n\n房屋所有者可以在 Home3D App 里确认这次连接。如果没有人恢复过备份，请先查清副本在哪里运行。\n\n确认之后，这条提示会在一分钟内自动消失。"
+    }
+  }
+}

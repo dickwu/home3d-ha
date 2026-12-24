@@ -1,0 +1,19 @@
+{
+  "domain": "home3d",
+  "name": "Home3D",
+  "after_dependencies": [
+    "network",
+    "recorder",
+    "zeroconf"
+  ],
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://example.invalid/home3d",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://example.invalid/home3d/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

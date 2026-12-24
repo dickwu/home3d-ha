@@ -1,0 +1,294 @@
+"""Outbound tunnel against a mock backend on a real socket."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+
+import pytest
+from homeassistant.helpers import entity_registry as er
+
+from custom_components.home3d.const import VERSION
+
+from .conftest import DOMAIN, OWNER, members, quiet, reload
+
+
+async def watch(rig, *entities: str, **over) -> None:
+    await rig.backend.send({"type": "watch.set", "watch": rig.backend.watch(list(entities), **over)})
+
+
+async def test_login(start) -> None:
+    rig = await start()
+    assert rig.backend.user_agents == [f"Home3D-Plugin/{VERSION}"]
+    assert rig.backend.proofs[0]["version"] == VERSION
+
+
+async def test_no_state_leaves_without_a_watch(start) -> None:
+    rig = await start()
+    rig.hass.states.async_set("light.kitchen", "on")
+    await quiet(rig.backend, "state.batch")
+    await watch(rig, "light.kitchen", "person.someone")
+    first = await rig.backend.wait("state.batch")
+    assert [(s["entity_id"], s["state"]) for s in first["states"]] == [("light.kitchen", "on")]
+    rig.hass.states.async_set("light.kitchen", "off", {"access_token": "SECRET"})
+    rig.hass.states.async_set("sensor.power", "99")
+    (row,) = (await rig.backend.wait("state.batch"))["states"]
+    assert (row["entity_id"], row["state"], row["attributes"]) == ("light.kitchen", "off", {})
+    await watch(rig)
+    await asyncio.sleep(0.1)
+    rig.hass.states.async_set("light.kitchen", "on")
+    await quiet(rig.backend, "state.batch")
+
+
+async def test_only_what_the_policy_allows_leaves_the_home(start) -> None:
+    """The table is the last word, even when the backend watches more than it granted."""
+    rig = await start()
+    rig.hass.states.async_set("light.kitchen", "on", {"brightness": 7, "effect": "x", "code": "1234"})
+    await asyncio.sleep(0.2)
+    await watch(rig, "light.kitchen", "light.hidden")
+    (row,) = (await rig.backend.wait("state.batch"))["states"]
+    assert (row["entity_id"], row["attributes"]) == ("light.kitchen", {"brightness": 7})
+    await quiet(rig.backend, "state.batch")
+    # Granting it later sends the current value without another watch
+    table = members()
+    table[OWNER]["entities"]["light.hidden"] = {"level": "view", "attrs": ["effect"]}
+    await rig.backend.send({"type": "policy.push", "policy": rig.backend.policy(6, table)})
+    states = {s["entity_id"]: s for s in (await rig.backend.wait("state.batch"))["states"]}
+    assert states["light.hidden"]["state"] == "off"
+
+
+async def test_watched_entity_without_a_state_is_answered_with_null(start) -> None:
+    rig = await start()
+    rig.hass.states.async_remove("light.kitchen")
+    await watch(rig, "light.kitchen")
+    (row,) = (await rig.backend.wait("state.batch"))["states"]
+    assert (row["entity_id"], row["state"], row["attributes"]) == ("light.kitchen", None, {})
+
+
+async def test_stale_or_foreign_policy(start) -> None:
+    rig = await start(epoch=5)
+    smaller = members()
+    del smaller[OWNER]
+
+    async def push(policy) -> int:
+        await rig.backend.send({"type": "policy.push", "policy": policy})
+        return (await rig.backend.wait("policy.applied"))["policy_epoch"]
+
+    assert await push(rig.backend.policy(4, smaller)) == 5
+    assert await push(rig.backend.policy(5, smaller)) == 5  # same epoch, other content
+    for foreign in ({"home_id": "home_b"}, {"link_id": "link_other"}):
+        assert await push(rig.backend.policy(9, smaller, **foreign)) == 5
+    no_limit = members()
+    del no_limit[OWNER]["history_from"]  # must not be read as "no limit"
+    assert await push(rig.backend.policy(9, no_limit)) == 5
+    assert OWNER in rig.engine.store.policy["members"]
+    assert await push(rig.backend.policy(6, smaller)) == 6
+
+
+async def test_first_policy_refused_reports_zero(start) -> None:
+    rig = await start()
+    rig.engine.store.policy = None
+    await rig.backend.send(
+        {"type": "policy.push", "policy": rig.backend.policy(9, members(), link_id="link_other")}
+    )
+    assert (await rig.backend.wait("policy.applied"))["policy_epoch"] == 0
+
+
+async def test_remote_access_switch(hass, start) -> None:
+    rig = await start()
+    switch = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{rig.backend.link_id}_remote_access")
+    assert hass.states.get(switch).state == "on"
+    await watch(rig, "light.kitchen")
+    await rig.backend.wait("state.batch")
+    await rig.engine.async_set_remote_access(False)
+    await asyncio.sleep(0.05)
+    hass.states.async_set("light.kitchen", "on")
+    hass.states.async_set("lock.front", "unlocked")
+    await watch(rig, "light.kitchen")
+    await quiet(rig.backend, "state.batch")
+    await quiet(rig.backend, "event.batch", 0.1)
+    await rig.backend.send(
+        {"type": "history.query", "request_id": "h1", "member_id": OWNER, "entity_ids": ["light.kitchen"],
+         "start": 1, "end": 2, "max_points": 5}
+    )
+    assert (await rig.backend.wait("error", request_id="h1"))["code"] == "forbidden"
+    # the policy channel still works
+    await rig.backend.send({"type": "policy.push", "policy": rig.backend.policy(8, members())})
+    assert (await rig.backend.wait("policy.applied"))["policy_epoch"] == 8
+
+
+async def test_drain_reconnects_within_the_window(start) -> None:
+    rig = await start()
+    began = time.monotonic()
+    await rig.backend.send({"type": "drain", "within_ms": 800})
+    assert (await rig.backend.wait("policy.applied", timeout=5))["policy_epoch"] == 5
+    assert time.monotonic() - began < 1.5
+    assert rig.backend.epoch == 2
+
+
+async def test_reconnects_after_an_abrupt_disconnect(start) -> None:
+    rig = await start()
+    rig.backend.refuse = True
+    rig.backend.ws._req.transport.abort()
+    await asyncio.sleep(0.5)
+    assert rig.engine.store.connected is False
+    rig.backend.refuse = False
+    await rig.backend.wait("policy.applied")
+    assert rig.engine.store.connected is True
+
+
+async def test_unexpected_error_does_not_end_the_tunnel(start, monkeypatch, caplog) -> None:
+    rig = await start()
+
+    def broken(_env) -> None:
+        raise RuntimeError("surprise")
+
+    monkeypatch.setattr(rig.engine, "apply_revocations", broken)
+    await rig.backend.send(
+        {"type": "revocations.push", "revocations": rig.backend.revocations(1, [], [])}
+    )
+    await rig.backend.wait("policy.applied", timeout=5)  # logged in again
+    assert "Unexpected tunnel error" in caplog.text
+
+
+async def test_heartbeat(start, monkeypatch) -> None:
+    monkeypatch.setattr("custom_components.home3d.tunnel.HEARTBEAT_INTERVAL", 0.2)
+    rig = await start()
+    first = await rig.backend.wait("health")
+    second = await rig.backend.wait("health")
+    assert first["nonce"] != second["nonce"]
+    assert abs(first["t"] - time.time()) < 5
+
+
+async def test_silent_backend_triggers_reconnect(start, monkeypatch) -> None:
+    monkeypatch.setattr("custom_components.home3d.tunnel.TUNNEL_IDLE_TIMEOUT", 0.5)
+    rig = await start()
+    await rig.backend.wait("policy.applied", timeout=5)  # second connection
+    assert rig.backend.epoch >= 2
+
+
+async def test_policy_and_revocations_survive_a_restart(start) -> None:
+    rig = await start()
+    await rig.backend.send(
+        {"type": "revocations.push", "revocations": rig.backend.revocations(1, ["dev_r"], [])}
+    )
+    await asyncio.sleep(0.1)
+    rig.backend.on_connect = []
+    await reload(rig)
+    assert rig.engine.store.policy_epoch == 5
+    assert rig.engine.store.revoked_devices == {"dev_r"}
+    assert "light.kitchen" in rig.engine.store.shared
+
+
+# --- anti-clone token ---------------------------------------------------------------
+
+
+async def next_login(rig, count: int) -> dict:
+    async with asyncio.timeout(5):
+        while len(rig.backend.proofs) < count:
+            await asyncio.sleep(0.02)
+    return rig.backend.proofs[count - 1]
+
+
+async def test_token_rotates_with_every_login(start) -> None:
+    rig = await start()
+    backend = rig.backend
+    await backend.wait("link.token_stored")
+    first = backend.token
+    assert backend.proofs[0]["token"] is None and first
+    assert (await rig.engine._link_file.async_load())["token"] == first
+    await backend.ws.close()
+    assert (await next_login(rig, 2))["token"] == first
+    await backend.wait("link.token_stored")
+    second = backend.token
+    assert second != first
+    await reload(rig)
+    assert (await next_login(rig, 3))["token"] == second
+    assert not backend.frozen
+
+
+async def test_token_is_on_disk_before_it_is_confirmed(start, monkeypatch) -> None:
+    """A crash between storing and confirming must not freeze the link."""
+    rig = await start()
+    backend, file = rig.backend, rig.engine._link_file
+    await backend.wait("link.token_stored")
+    old, seen = backend.token, []
+    write = file._write
+
+    def slow_write(data) -> None:
+        time.sleep(0.2)
+        seen.append((data["token"], [m["type"] for m in backend.inbox if m["type"] == "link.token_stored"]))
+        write(data)
+
+    monkeypatch.setattr(file, "_write", slow_write)
+    backend.lose_token_stored = True
+    await backend.ws.close()
+    await next_login(rig, 3)
+    assert backend.proofs[1]["token"] == old
+    assert backend.proofs[2]["token"] not in (None, old)  # what was stored but never confirmed
+    assert all(confirmed == [] for _, confirmed in seen)
+    backend.lose_token_stored = False
+    await backend.wait("link.token_stored", timeout=5)
+    assert not backend.frozen
+
+
+async def test_token_that_can_not_be_saved_is_not_confirmed(start, monkeypatch) -> None:
+    from homeassistant.util.file import WriteError
+
+    rig = await start()
+    backend, file = rig.backend, rig.engine._link_file
+    await backend.wait("link.token_stored")
+    old, write = backend.token, file._write
+
+    def full(_data) -> None:
+        raise WriteError("disk full")
+
+    monkeypatch.setattr(file, "_write", full)
+    await backend.ws.close()
+    await next_login(rig, 3)
+    assert {p["token"] for p in backend.proofs[1:]} == {old}
+    await quiet(backend, "link.token_stored")
+    monkeypatch.setattr(file, "_write", write)
+    await backend.wait("link.token_stored", timeout=5)
+    assert not backend.frozen
+
+
+@pytest.mark.parametrize("restored", ["AAAA", None], ids=["old-token", "no-token"])
+async def test_restored_backup_freezes_until_the_owner_confirms(hass, start, monkeypatch, restored) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    monkeypatch.setattr("custom_components.home3d.tunnel.FROZEN_RETRY", 0.3)
+    rig = await start()
+    backend = rig.backend
+    await backend.wait("link.token_stored")
+
+    def issue():
+        return ir.async_get(hass).async_get_issue(DOMAIN, f"link_frozen_{rig.entry.entry_id}")
+
+    rig.engine.token = restored
+    await backend.ws.close()
+    await asyncio.sleep(0.5)
+    assert backend.frozen and not rig.engine.store.connected
+    assert issue().translation_key == "link_frozen" and not issue().is_fixable
+    before = len(backend.proofs)
+    await asyncio.sleep(0.9)
+    assert 2 <= len(backend.proofs) - before <= 4  # keeps asking at the slow pace
+    backend.unfreeze()
+    await backend.wait("link.token_stored", timeout=5)
+    await asyncio.sleep(0.05)
+    assert issue() is None and rig.engine.store.connected
+
+
+@pytest.mark.parametrize("how", ["error-frame", "close-reason"])
+async def test_link_frozen_while_connected(hass, start, monkeypatch, how) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    monkeypatch.setattr("custom_components.home3d.tunnel.FROZEN_RETRY", 30)
+    rig = await start()
+    if how == "error-frame":
+        await rig.backend.send({"type": "error", "code": "link_frozen"})
+    else:
+        await rig.backend.ws.close(code=4000, message=b"link_frozen")
+    await asyncio.sleep(0.3)
+    assert len(rig.backend.proofs) == 1 and not rig.engine.store.connected
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"link_frozen_{rig.entry.entry_id}")

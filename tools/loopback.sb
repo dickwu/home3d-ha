@@ -1,0 +1,14 @@
+(version 1)
+; No network except this machine. Later rules win.
+(allow default)
+(deny network*)
+(allow network* (local unix-socket))
+(allow network* (remote unix-socket))
+(allow network-bind (local ip "localhost:*"))
+; Limit: "localhost" means any address of this Mac here, and the check is made at listen(), so the kernel does
+; not refuse a 0.0.0.0 listener. run_hass.py refuses the bind and live_ha.sh checks the listeners.
+(allow network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))
+; Otherwise mDNSResponder would do lookups, also on the LAN, on behalf of the process.
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))
+(deny mach-lookup (global-name "com.apple.dnssd.service"))
