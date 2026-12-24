@@ -334,6 +334,26 @@ async def test_restored_backup_freezes_until_the_owner_confirms(hass, start, mon
     assert issue() is None and rig.engine.store.connected
 
 
+async def test_a_pairing_that_was_replaced_is_reported(hass, start, monkeypatch) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    monkeypatch.setattr("custom_components.home3d.tunnel.FROZEN_RETRY", 0.2)
+    rig = await start()
+    await rig.backend.wait("link.token_stored")
+
+    def issue():
+        return ir.async_get(hass).async_get_issue(DOMAIN, f"wrong_link_{rig.entry.entry_id}")
+
+    known, rig.backend.link_id = rig.backend.link_id, "link_newer"
+    await rig.backend.ws.close()
+    await asyncio.sleep(0.5)
+    assert issue().translation_key == "wrong_link" and not rig.engine.store.connected
+    rig.backend.link_id = known
+    await rig.backend.wait("link.token_stored", timeout=5)
+    await asyncio.sleep(0.05)
+    assert issue() is None
+
+
 @pytest.mark.parametrize("how", ["error-frame", "close-reason"])
 async def test_link_frozen_while_connected(hass, start, monkeypatch, how) -> None:
     from homeassistant.helpers import issue_registry as ir

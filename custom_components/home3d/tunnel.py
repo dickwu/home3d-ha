@@ -28,6 +28,7 @@ from .const import (
     HISTORY_MAX_INFLIGHT,
     HISTORY_MAX_POINTS,
     HISTORY_MAX_RANGE,
+    LINK_PROBLEMS,
     MAX_CONTROL_QUEUE,
     MAX_DEDUPE,
     REGISTRY_ACK_TIMEOUT,
@@ -59,8 +60,8 @@ STABLE_AFTER = 30.0
 FRAME_ROOM = 100  # the JSON around the rows of a frame
 
 
-class LinkFrozen(Exception):
-    """The backend saw an unexpected token. Only the owner can clear this, in the app."""
+class LinkRefused(Exception):
+    """One of ``LINK_PROBLEMS``. Only a person can clear it."""
 
 
 def tunnel_url(base: str) -> str:
@@ -160,8 +161,8 @@ class TunnelClient:
                 started, drained = time.monotonic(), False
                 try:
                     drained = await self._connect_once(http)
-                except LinkFrozen:
-                    self._engine.link_frozen(True)
+                except LinkRefused as err:
+                    self._engine.link_problem(str(err))
                     await asyncio.sleep(FROZEN_RETRY)
                     continue
                 except (
@@ -258,7 +259,7 @@ class TunnelClient:
         await engine.store_token(token)
         digest = b64u(hashlib.sha256(token.encode()).digest())
         await ws.send_str(json_dumps({"type": "link.token_stored", "token_sha256": digest}))
-        engine.link_frozen(False)
+        engine.link_problem(None)
         self._epoch = epoch
         self._registry_due = self._events_due = True
         engine.events.new_connection()
@@ -266,8 +267,8 @@ class TunnelClient:
         engine.tunnel_state(connected=True)
 
     def _backend_error(self, code: Any) -> None:
-        if code == "link_frozen":
-            raise LinkFrozen
+        if code in LINK_PROBLEMS:
+            raise LinkRefused(code)
         _LOGGER.debug("Backend reported: %s", str(code)[:40])
 
     async def _drop(self) -> None:

@@ -62,6 +62,10 @@
     "link_frozen": {
       "title": "Home3D is paused: the owner has to confirm",
       "description": "Home3D stopped the connection to **{home_name}** because this Home Assistant did not show the expected connection token. This happens after restoring a backup, or when a copy of this Home Assistant is running somewhere else.\n\nThe owner of the home can confirm the connection in the Home3D app. If nobody restored a backup, find out where the copy is running first.\n\nThis message goes away by itself within a minute after the confirmation."
+    },
+    "wrong_link": {
+      "title": "Home3D no longer knows this pairing",
+      "description": "The pairing with **{home_name}** is no longer valid. It was probably started again before this one was finished, or the home was deleted.\n\nDelete this Home3D entry. To keep using Home3D, pair again from the Home3D app."
     }
   }
 }

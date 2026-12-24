@@ -29,6 +29,7 @@ from .const import (
     DEFAULT_LAN_HOST,
     DEFAULT_LAN_PORT,
     DOMAIN,
+    LINK_PROBLEMS,
     STATE_FLUSH_INTERVAL,
 )
 from .events import EventSpool
@@ -146,7 +147,7 @@ class Home3DEngine:
         if self._loop and self._stop and self._thread and self._thread.is_alive():
             self._loop.call_soon_threadsafe(self._stop.set)
             await self.hass.async_add_executor_job(self._thread.join, STOP_TIMEOUT)
-        ir.async_delete_issue(self.hass, DOMAIN, self._frozen_issue)
+        self._async_set_problem(None)
         for file in (self._main_file, self._link_file, self._events_file):
             await file.async_save_logged()
 
@@ -176,20 +177,18 @@ class Home3DEngine:
             self.token = previous
             raise
 
-    @property
-    def _frozen_issue(self) -> str:
-        return f"link_frozen_{self._entry.entry_id}"
-
     @callback
-    def _async_set_frozen(self, frozen: bool) -> None:
-        if not frozen:
-            ir.async_delete_issue(self.hass, DOMAIN, self._frozen_issue)
-            return
-        ir.async_create_issue(
-            self.hass, DOMAIN, self._frozen_issue, is_fixable=False,
-            severity=ir.IssueSeverity.ERROR, translation_key="link_frozen",
-            translation_placeholders={"home_name": self._entry.data["home_name"]},
-        )
+    def _async_set_problem(self, problem: str | None) -> None:
+        for key in LINK_PROBLEMS:
+            issue = f"{key}_{self._entry.entry_id}"
+            if key != problem:
+                ir.async_delete_issue(self.hass, DOMAIN, issue)
+                continue
+            ir.async_create_issue(
+                self.hass, DOMAIN, issue, is_fixable=False,
+                severity=ir.IssueSeverity.ERROR, translation_key=key,
+                translation_placeholders={"home_name": self._entry.data["home_name"]},
+            )
 
     # --- between the threads --------------------------------------------------------
 
@@ -315,8 +314,9 @@ class Home3DEngine:
         future = asyncio.run_coroutine_threadsafe(self._async_store_token(token), self.hass.loop)
         await asyncio.shield(asyncio.wrap_future(future))
 
-    def link_frozen(self, frozen: bool) -> None:
-        self._on_ha(self._async_set_frozen, frozen)
+    def link_problem(self, problem: str | None) -> None:
+        """What the admin has to know, one of ``LINK_PROBLEMS``, or None when the link works."""
+        self._on_ha(self._async_set_problem, problem)
 
     def contact(self) -> None:
         self.store.mark_contact()

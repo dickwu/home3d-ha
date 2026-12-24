@@ -62,6 +62,10 @@
     "link_frozen": {
       "title": "Home3D 已暂停：需要所有者确认",
       "description": "Home3D 停止了与“**{home_name}**”的连接，因为这台 Home Assistant 没有出示预期的连接令牌。从备份恢复之后，或者有一份副本在别处运行时，会出现这种情况。\n\n房屋所有者可以在 Home3D App 里确认这次连接。如果没有人恢复过备份，请先查清副本在哪里运行。\n\n确认之后，这条提示会在一分钟内自动消失。"
+    },
+    "wrong_link": {
+      "title": "Home3D 不再认识这次配对",
+      "description": "“**{home_name}**”的这次配对已经失效。可能是配对没完成时又重新配对了一次，也可能是房屋已经被删除。\n\n请删除这个 Home3D 集成条目。如果还要使用，请在 Home3D App 里重新配对。"
     }
   }
 }

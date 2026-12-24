@@ -80,3 +80,6 @@ HISTORY_TIMEOUT: Final = 30.0
 
 TEMP_MIN_C: Final = 10.0
 TEMP_MAX_C: Final = 30.0
+
+# Answers to a login that waiting won't change, each with a repair issue of the same name.
+LINK_PROBLEMS = ("link_frozen", "wrong_link")
