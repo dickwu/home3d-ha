@@ -9,7 +9,7 @@ ls tests/test_*.py tests/*/test_*.py 2>/dev/null | xargs -P 4 -I{} sh -c '
   "$@" > "$0/$name.txt" 2>&1 && : > "$0/$name.ok"' "$out" {} "$venv/bin/python" tools/run_tests.py -q {} "$@"
 failed=0
 for log in "$out"/*.txt; do
-  echo "$(basename "$log" .txt): $(tail -1 "$log")"
+  echo "$(basename "$log" .txt): $(grep -E "[0-9]+ (passed|failed|error)" "$log" | tail -1)"
   [ -e "${log%.txt}.ok" ] || { failed=1; cat "$log"; }
 done
 exit $failed
