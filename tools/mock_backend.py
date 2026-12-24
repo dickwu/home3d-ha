@@ -59,6 +59,7 @@ class MockBackend:
         self.last_ack: dict[str, str] | None = None
         self.largest_frame = 0
         self.pairing_error = ""
+        self.remote_access: list[Any] = []  # what each health said
         self.auto_policy_for = ""  # member who gets every registered entity (local runs)
         self.invalid: list[str] = []  # frames that break the contract
         self._validator = frame_validator("tunnel_out")
@@ -238,6 +239,9 @@ class MockBackend:
     async def _answer(self, ws: web.WebSocketResponse, msg: dict[str, Any]) -> None:
         match msg["type"]:
             case "health":
+                self.remote_access.append(msg.get("remote_access", True))
+                if type(self.remote_access[-1]) is not bool:
+                    self.invalid.append("health: remote_access is not a boolean")
                 await ws.send_json(self.health_ack(msg))
             case "link.token_stored":
                 digest = hashlib.sha256((self.pending_token or "").encode()).digest()
@@ -290,6 +294,8 @@ class MockBackend:
         body = await request.json()
         if self.pairing_error:
             return web.json_response({"message": self.pairing_error}, status=429)
+        if any(s["link_id"] == body["link_id"] for s in self.sessions.values()):
+            return web.json_response({"message": "replayed"}, status=409)
         body["session_id"] = "pair_" + secrets.token_hex(8)
         self.sessions[body["code_hash"]] = body
         return web.json_response(
@@ -300,7 +306,9 @@ class MockBackend:
         for session in self.sessions.values():
             if session["session_id"] == request.match_info["sid"]:
                 reply = {"status": "pending", "backend_key": self.certificate}
-                if "claim" in session:
+                if session.get("expired"):
+                    reply["status"] = "expired"
+                if "claim" in session:  # also after the 10 minutes, like the real one
                     reply |= {"status": "claimed", "claim": session["claim"]}
                 return web.json_response(reply)
         return web.json_response({"message": "not_found"}, status=404)

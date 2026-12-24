@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+from types import SimpleNamespace
 
 import pytest
 from app_sim import App, Refused, x963
@@ -128,9 +130,73 @@ async def test_backend_error_codes(hass, backend, http) -> None:
     backend.pairing_error = ""
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input(backend))
     assert result["step_id"] == "scan"
-    backend.sessions.clear()  # 404 {"message": "not_found"}
+
+
+def shown_code(result) -> str:
+    return result["description_placeholders"]["code"]
+
+
+async def finish(hass, backend, http, result):
+    """The app claims the shown code, the admin submits and confirms."""
+    app = App("home_a", "mem_owner", "dev_owner")
+    await app.pair(http, backend.http_url, shown_code(result))
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "expired")
+    assert result["step_id"] == "confirm"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await backend.wait("registry.sync")  # logged in with the keys of this very code
+    (entry,) = hass.config_entries.async_entries(DOMAIN)
+    assert entry.data["identity"]["link_id"] == app.link_id == backend.link_id
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_late_claim_is_accepted(hass, backend, http, monkeypatch) -> None:
+    """Claimed at 9:50, submitted at 10:05: only the backend decides whether the code is over."""
+    result = await claimed(hass, backend, http)
+    for session in backend.sessions.values():
+        session["expired"] = True
+    clock = SimpleNamespace(time=time.time, monotonic=lambda: time.monotonic() + 15 * 60)
+    monkeypatch.setattr("custom_components.home3d.config_flow.time", clock)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert (result["type"], result["step_id"]) == (FlowResultType.FORM, "confirm")
+    assert len(backend.sessions) == 1
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await backend.wait("registry.sync")
+    await hass.config_entries.async_unload(result["result"].entry_id)
+
+
+@pytest.mark.parametrize("how", ["status", "404"])
+async def test_expired_code_is_replaced_together_with_the_link(hass, backend, http, how) -> None:
+    result = await begin(hass, backend)
+    first_code, (first,) = shown_code(result), backend.sessions.values()
+    if how == "status":
+        first["expired"] = True
+    else:
+        backend.sessions.clear()
+    backend.pairing_error = "rate_limited"  # no new code yet: the next submit tries again
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "rate_limited"}
+    backend.pairing_error = ""
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "code_expired"} and shown_code(result) != first_code
+    second = list(backend.sessions.values())[-1]
+    for name in ("link_id", "link_pubkey", "spki_sha256", "code_hash"):
+        assert second[name] != first[name]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "not_claimed"}
+    await finish(hass, backend, http, result)
+
+
+@pytest.mark.parametrize("closed_at", ["scan", "confirm"])
+async def test_closing_the_dialog_after_a_claim_and_starting_again(hass, backend, http, closed_at) -> None:
+    result = await claimed(hass, backend, http)
+    if closed_at == "confirm":
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        assert result["step_id"] == "confirm"
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await finish(hass, backend, http, await begin(hass, backend))
+    assert len({s["link_id"] for s in backend.sessions.values()}) == 2
 
 
 async def test_removing_the_entry_removes_its_files(hass, start) -> None:

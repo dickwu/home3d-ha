@@ -34,7 +34,6 @@
     },
     "abort": {
       "claim_invalid": "配对结果验证失败，请重新开始。",
-      "expired": "配对会话已过期，请重新开始。",
       "no_trust_roots": "这个版本的 Home3D 没有内置服务器公钥，无法确认连接的是真正的 Home3D 服务器。请安装正式发布的版本。",
       "untrusted_server": "服务器无法证明自己属于 Home3D。请检查服务器地址，或更新本集成。"
     }

@@ -36,13 +36,12 @@ from .const import (
     DOMAIN,
 )
 from .identity import LinkIdentity, new_pairing_code
-from .pairing import BackendError, Claim, check_backend_url, open_session, poll_claim
+from .pairing import BackendError, Claim, SessionExpired, check_backend_url, open_session, poll_claim
 from .signing import SignatureError, unb64u
 from .trust import load_roots
 from .tunnel import tunnel_url
 
 _LOGGER = logging.getLogger(__name__)
-CODE_TTL = 600
 QR_PREFIX = "HOME3D1:"
 
 SERVER_SCHEMA = probatio.Schema(
@@ -75,7 +74,6 @@ class Home3DConfigFlow(ConfigFlow, domain=DOMAIN):
         self._settings: dict[str, Any] = {}
         self._identity: LinkIdentity | None = None
         self._code = ""
-        self._code_expires = 0.0
         self._session_id = ""
         self._claim: Claim | None = None
         self._roots: dict[str, str] = {}
@@ -98,7 +96,6 @@ class Home3DConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "insecure_url"
             else:
                 self._settings = user_input
-                self._identity = await self.hass.async_add_executor_job(LinkIdentity.generate)
                 try:
                     await self._async_new_code()
                 except BackendError as err:
@@ -114,13 +111,14 @@ class Home3DConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_new_code(self) -> None:
-        assert self._identity is not None
-        self._code = new_pairing_code()
+        """Every code gets its own link: the backend keeps a claimed session for its link_id and refuses
+        a second one. Nothing changes here if the backend can't be reached."""
+        identity = await self.hass.async_add_executor_job(LinkIdentity.generate)
+        code = new_pairing_code()
         self._session_id = await open_session(
-            async_get_clientsession(self.hass), self._settings[CONF_BACKEND_URL],
-            self._identity, self._code,
+            async_get_clientsession(self.hass), self._settings[CONF_BACKEND_URL], identity, code
         )
-        self._code_expires = time.monotonic() + CODE_TTL
+        self._identity, self._code = identity, code
 
     def _show_scan(self, error: str | None = None) -> ConfigFlowResult:
         text = QR_PREFIX + self._code
@@ -146,20 +144,21 @@ class Home3DConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is None:
             return self._show_scan()
         try:
-            if time.monotonic() >= self._code_expires:
+            try:
+                claim = await poll_claim(
+                    async_get_clientsession(self.hass), self._settings[CONF_BACKEND_URL],
+                    self._identity, self._code, self._session_id, self._roots,
+                )
+            except SessionExpired:
                 await self._async_new_code()
                 return self._show_scan("code_expired")
-            claim = await poll_claim(
-                async_get_clientsession(self.hass), self._settings[CONF_BACKEND_URL],
-                self._identity, self._code, self._session_id, self._roots,
-            )
         except BackendError as err:
             return self._show_scan(_error_key(err))
         except SignatureError as err:
             # One use: a claim that fails verification burns the code and the identity.
             _LOGGER.warning("Pairing refused: %s", err)
-            reasons = {"expired": "expired", "bad_key": "untrusted_server"}
-            return self.async_abort(reason=reasons.get(err.code, "claim_invalid"))
+            reason = "untrusted_server" if err.code == "bad_key" else "claim_invalid"
+            return self.async_abort(reason=reason)
         if claim is None:
             return self._show_scan("not_claimed")
         self._claim = claim

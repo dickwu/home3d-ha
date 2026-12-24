@@ -188,7 +188,8 @@ def test_every_flow_message_is_translated_and_used() -> None:
     assert {name for match in shown for name in match if name} == {
         k.rsplit(".", 1)[1] for k in keys if k.startswith("config.error.")
     }
-    reasons = set(re.findall(r'reason="(\w+)"', code)) | {"claim_invalid", "expired", "untrusted_server"}
+    # The last two are chosen by an expression
+    reasons = set(re.findall(r'reason="(\w+)"', code)) | {"claim_invalid", "untrusted_server"}
     assert reasons == {k.rsplit(".", 1)[1] for k in keys if k.startswith("config.abort.")}
     for step in re.findall(r'step_id="(\w+)"', code):
         assert any(k.startswith((f"config.step.{step}.", f"options.step.{step}.")) for k in keys)

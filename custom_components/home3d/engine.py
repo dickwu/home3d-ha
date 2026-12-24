@@ -153,7 +153,7 @@ class Home3DEngine:
     async def async_set_remote_access(self, enabled: bool) -> None:
         """Returns once the choice is on disk, whatever other saves are under way."""
         self.remote_access = enabled
-        self._post(self.tunnel.events_added if enabled else self.tunnel.stop_watching)
+        self._post(lambda: self.tunnel.remote_access_changed(enabled))
         await self._main_file.async_save()
 
     @callback

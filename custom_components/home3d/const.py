@@ -52,7 +52,8 @@ LAN_MAX_CONNECTIONS: Final = 64
 LAN_MAX_PRELOGIN: Final = 16
 LAN_PRELOGIN_TIMEOUT: Final = 5.0
 MAX_MESSAGE_BYTES: Final = 64 * 1024
-TUNNEL_MAX_MESSAGE_BYTES: Final = 4 * 1024 * 1024
+# A policy repeats every entity for every member: 5,000 entities x 5 members are 4.6 MiB.
+TUNNEL_MAX_MESSAGE_BYTES: Final = 32 * 1024 * 1024
 STATE_BATCH_BYTES: Final = 256 * 1024
 REGISTRY_BYTES: Final = 3_500_000  # the gateway closes the tunnel above 4 MiB
 MAX_CONTROL_QUEUE: Final = 64

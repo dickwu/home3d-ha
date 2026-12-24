@@ -237,3 +237,19 @@ def test_thinner_other_states_keep_the_last_of_each_slot() -> None:
     for ts in range(10):
         single.add(ts, str(ts))
     assert len(single.points()) == 1
+
+
+async def test_switch_turned_off_while_reading(rig, monkeypatch) -> None:
+    gate, reading = asyncio.Event(), asyncio.Event()
+
+    async def slow(*_args):
+        reading.set()
+        await gate.wait()
+        return []
+
+    monkeypatch.setattr("custom_components.home3d.history.async_query", slow)
+    pending = asyncio.create_task(ask(rig, "sensor.power", start=1, end=2))
+    await reading.wait()
+    await rig.engine.async_set_remote_access(False)
+    gate.set()
+    assert (await pending)["code"] == "forbidden"

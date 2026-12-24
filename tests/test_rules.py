@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -85,6 +86,24 @@ def test_nested_group_with_a_garage_door(key) -> None:
     assert is_sensitive(call, views.get, ordinary, set(), "°C")
     views["cover.g"] = EntityView("cover.g", "closed", {}, frozenset({"blind"}))
     assert not is_sensitive(call, views.get, ordinary, set(), "°C")
+
+
+def test_shared_nested_groups_are_visited_once() -> None:
+    """Four layers of 60 groups that all contain each other's next layer: 13 million paths, 240 groups."""
+    layers = [[f"light.l{layer}_{n}" for n in range(60)] for layer in range(4)]
+    views = {
+        e: EntityView(e, "on", {"entity_id": below}, frozenset())
+        for layer, below in zip(layers, [*layers[1:], []], strict=True) for e in layer
+    }
+    views["light.all"] = EntityView("light.all", "on", {"entity_id": layers[0]}, frozenset())
+    lookups = Counter()
+
+    def lookup(entity_id: str) -> EntityView | None:
+        lookups[entity_id] += 1
+        return views.get(entity_id)
+
+    assert not is_sensitive(build_call("light.all", "turn_on", {}), lookup, set(), set(), "°C")
+    assert len(lookups) == 241 and set(lookups.values()) == {1}
 
 
 @pytest.mark.parametrize("url", ["ws://example.com", "http://x", "ws://127.0.0.1.evil.com"])

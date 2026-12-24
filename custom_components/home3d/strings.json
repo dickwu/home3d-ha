@@ -34,7 +34,6 @@
     },
     "abort": {
       "claim_invalid": "The pairing answer could not be verified. Start again.",
-      "expired": "The pairing session expired. Start again.",
       "no_trust_roots": "This build of Home3D has no server keys built in, so it cannot check that it is talking to the real Home3D server. Install an official release.",
       "untrusted_server": "The server could not prove that it belongs to Home3D. Check the server address, or update the integration."
     }

@@ -8,9 +8,10 @@ import time
 import pytest
 from homeassistant.helpers import entity_registry as er
 
+from custom_components.home3d import const
 from custom_components.home3d.const import VERSION
 
-from .conftest import DOMAIN, OWNER, members, quiet, reload
+from .conftest import DOMAIN, OWNER, member, members, quiet, reload
 
 
 async def watch(rig, *entities: str, **over) -> None:
@@ -115,6 +116,60 @@ async def test_remote_access_switch(hass, start) -> None:
     # the policy channel still works
     await rig.backend.send({"type": "policy.push", "policy": rig.backend.policy(8, members())})
     assert (await rig.backend.wait("policy.applied"))["policy_epoch"] == 8
+
+
+async def test_backend_learns_about_the_switch(start) -> None:
+    rig = await start()
+    assert (await rig.backend.wait("health"))["remote_access"] is True
+    await watch(rig, "light.kitchen")
+    await rig.backend.wait("state.batch")
+    # At once, not with the next heartbeat, and on the same connection
+    await rig.engine.async_set_remote_access(False)
+    assert (await rig.backend.wait("health", timeout=2))["remote_access"] is False
+    rig.hass.states.async_set("light.kitchen", "on")
+    await quiet(rig.backend, "state.batch")
+    await rig.engine.async_set_remote_access(True)
+    assert (await rig.backend.wait("health", timeout=2))["remote_access"] is True
+    await watch(rig, "light.kitchen", resend=True)
+    (row,) = (await rig.backend.wait("state.batch"))["states"]
+    assert (row["entity_id"], row["state"]) == ("light.kitchen", "on")
+    assert rig.backend.epoch == 1
+    # Off and on in one go: the backend hears both, in this order
+    await asyncio.gather(*(rig.engine.async_set_remote_access(on) for on in (False, True)))
+    assert [(await rig.backend.wait("health"))["remote_access"] for _ in range(2)] == [False, True]
+
+
+async def test_switch_is_reported_after_login(start) -> None:
+    rig = await start()
+    await rig.engine.async_set_remote_access(False)
+    await rig.backend.wait("health", remote_access=False)
+    rig.backend.remote_access.clear()
+    await reload(rig)
+    await rig.backend.wait("health", remote_access=False)
+    assert set(rig.backend.remote_access) == {False}
+    assert rig.engine.store.connected
+
+
+async def test_large_policy_arrives(start) -> None:
+    """5,000 entities for 5 members, which is more than the 4 MiB that were allowed before."""
+    rig = await start()
+    attrs = ["brightness", "color_temp_kelvin", "friendly_name", "supported_color_modes", "color_mode"]
+    row = {"level": "control", "attrs": attrs}
+    table = {f"light.some_room_with_a_long_name_{n}": row for n in range(5000)}
+    policy = rig.backend.policy(6, {f"mem_{n}": member("adult", "person", table) for n in range(5)})
+    assert 4 * 1024 * 1024 < len(policy["b"]) < const.TUNNEL_MAX_MESSAGE_BYTES
+    await rig.backend.send({"type": "policy.push", "policy": policy})
+    assert (await rig.backend.wait("policy.applied", policy_epoch=6, timeout=20))["policy_epoch"] == 6
+    assert rig.backend.epoch == 1
+
+
+async def test_frame_over_the_limit_is_logged(start, monkeypatch, caplog) -> None:
+    monkeypatch.setattr("custom_components.home3d.tunnel.TUNNEL_MAX_MESSAGE_BYTES", 64 * 1024)
+    rig = await start()
+    await rig.backend.send({"type": "no.such.type", "x": "A" * 70_000})
+    await rig.backend.wait("policy.applied", timeout=5)  # logged in again
+    assert "ended with an error" in caplog.text
+    assert "AAAA" not in caplog.text
 
 
 async def test_drain_reconnects_within_the_window(start) -> None:

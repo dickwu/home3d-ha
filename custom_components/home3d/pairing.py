@@ -33,9 +33,14 @@ MAX_BODY = 64 * 1024
 class BackendError(Exception):
     """The backend could not be reached or refused. ``code`` is its error code, if it gave one."""
 
-    def __init__(self, detail: str, code: str = "") -> None:
+    def __init__(self, detail: str, code: str = "", status: int = 0) -> None:
         super().__init__(detail)
         self.code = code
+        self.status = status
+
+
+class SessionExpired(Exception):
+    """The backend no longer knows the code. Only the backend can tell: a claim may have come just in time."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +83,9 @@ async def _request(
         data = None
     if response.status not in (200, 201):
         code = data.get("message") if isinstance(data, dict) else None
-        raise BackendError(f"HTTP {response.status}", code if isinstance(code, str) else "")
+        raise BackendError(
+            f"HTTP {response.status}", code if isinstance(code, str) else "", response.status
+        )
     if not isinstance(data, dict):
         raise BackendError("unexpected response")
     return data
@@ -112,19 +119,22 @@ async def poll_claim(
     http: aiohttp.ClientSession, backend_url: str, identity: LinkIdentity, code: str, session_id: str,
     roots: Mapping[str, str],
 ) -> Claim | None:
-    """None while pending. SignatureError if the claim was not made by someone holding the code, or if
-    the backend can't show a signing key certified by one of ``roots``."""
+    """None while pending. SessionExpired if a new code is needed. SignatureError if the claim was not
+    made by someone holding the code, or if the backend can't show a signing key certified by one of
+    ``roots``."""
     try:
         data = await _request(http, "GET", f"{backend_url}/v1/plugin/pairing-sessions/{session_id}")
     except BackendError as err:
-        if err.code in ("expired", "not_found"):
-            raise SignatureError("expired", "pairing session") from err
+        if err.status == 404 or err.code == "expired":
+            raise SessionExpired from err
         raise
     status = data.get("status")
     if status == "pending":
         return None
+    if status == "expired":
+        raise SessionExpired
     if status != "claimed":
-        raise SignatureError("expired", "pairing session")
+        raise BackendError("unexpected pairing status")
     return verify_claim(data, identity, code, session_id, roots)
 
 

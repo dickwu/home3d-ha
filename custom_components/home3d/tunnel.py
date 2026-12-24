@@ -140,6 +140,14 @@ class TunnelClient:
     def stop_watching(self) -> None:
         self._watched, self._dirty = frozenset(), set()
 
+    def remote_access_changed(self, enabled: bool) -> None:
+        """Tells the backend at once; it answers "on" with a fresh ``watch.set``."""
+        if not enabled:
+            self.stop_watching()
+        self._send_health(enabled)
+        if enabled:
+            self.events_added()
+
     # --- connection -----------------------------------------------------------------
 
     async def run(self) -> None:
@@ -213,6 +221,8 @@ class TunnelClient:
             return parse_message(frame.data)
         if frame.type is aiohttp.WSMsgType.CLOSE:
             self._backend_error(frame.extra)  # the reason, in case the error frame got lost
+        if frame.type is aiohttp.WSMsgType.ERROR:  # e.g. a frame over the limit, again after every login
+            _LOGGER.warning("Connection to Home3D ended with an error, reconnecting: %s", frame.data)
         return None
 
     async def _login(self, ws: aiohttp.ClientWebSocketResponse) -> None:
@@ -283,9 +293,13 @@ class TunnelClient:
     async def _heartbeat(self) -> None:
         """The first one goes out right after login, so that contact is on record at once."""
         while True:
-            self._health_nonce = b64u(secrets.token_bytes(16))
-            self.send({"type": "health", "t": int(time.time()), "nonce": self._health_nonce})
+            self._send_health(self._engine.remote_access)
             await asyncio.sleep(HEARTBEAT_INTERVAL)
+
+    def _send_health(self, remote_access: bool) -> None:
+        self._health_nonce = b64u(secrets.token_bytes(16))
+        self.send({"type": "health", "t": int(time.time()), "nonce": self._health_nonce,
+                   "remote_access": remote_access})
 
     # --- writer ---------------------------------------------------------------------
 
@@ -471,19 +485,18 @@ class TunnelClient:
     def _query_history(self, msg: dict[str, Any]) -> None:
         request_id = msg.get("request_id")
         try:
-            if not self._engine.remote_access:
-                raise SignatureError("forbidden", "remote access is switched off")
-            entity_ids = _history_entities(msg)
             self._history_start(msg)  # visibility first: a refusal must not depend on the load
             if len(self._history) >= HISTORY_MAX_INFLIGHT:
                 raise SignatureError("rate_limited")
         except SignatureError as err:
             self._error(err.code, request_id)
             return
-        self._spawn(self._run_history(msg, entity_ids), self._history)
+        self._spawn(self._run_history(msg, _history_entities(msg)), self._history)
 
     def _history_start(self, msg: dict[str, Any]) -> int:
         """The earliest moment this member may see. Refuses the whole request otherwise."""
+        if not self._engine.remote_access:
+            raise SignatureError("forbidden", "remote access is switched off")
         entity_ids, catalog = _history_entities(msg), self._engine.mirror.catalog
         if not isinstance(msg["member_id"], str) or not all(e in catalog for e in entity_ids):
             raise SignatureError("not_visible")
@@ -495,7 +508,7 @@ class TunnelClient:
             start = max(msg["start"], end - HISTORY_MAX_RANGE, self._history_start(msg))
             points = min(msg["max_points"], HISTORY_MAX_POINTS)
             series = await self._engine.query_history(entity_ids, start, end, points)
-            if self._history_start(msg) > start:  # the policy may have changed while reading
+            if self._history_start(msg) > start:  # the policy or the switch may have changed meanwhile
                 raise SignatureError("not_visible")
         except SignatureError as err:
             self._error(err.code, msg["request_id"])

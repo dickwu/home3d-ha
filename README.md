@@ -36,6 +36,7 @@ Entities need a unique ID to appear in Home3D. Floors and areas come from Home A
 ## Turn it off
 
 The switch **Allow remote access** stops states, events and history at once. The server cannot switch it back on.
+While it is off, the app shows the home as offline.
 The connection stays open for changes of who may see what, and the names in the first row of the table are still sent.
 To stop everything, disable or remove the integration.
 Removing the integration deletes its keys and stored data from Home Assistant.
