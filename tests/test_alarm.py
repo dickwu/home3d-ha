@@ -17,7 +17,7 @@ pytestmark = pytest.mark.usefixtures("phase2")
 ALARM_ID = "alarm_control_panel.alarmo"
 ALARM_ATTRS = [
     "friendly_name", "supported_features", "code_arm_required", "code_format",
-    "changed_by", "open_sensors", "delay", "next_state", "code",
+    "changed_by", "open_sensors", "delay", "next_state", "code_source", "code",
 ]
 
 
@@ -76,6 +76,7 @@ async def test_alarm_registry_and_code_attribute_stripped(hass, start) -> None:
     assert row["attributes"]["supported_features"] == 11
     assert row["attributes"]["code_format"] == "number"
     assert row["attributes"]["code_arm_required"] is False
+    assert row["attributes"]["code_source"] == "user"
     assert "code" not in row["attributes"]
 
 
@@ -155,3 +156,63 @@ async def test_alarm_disarm_and_mode_change_require_approval_and_redact_code(has
     assert (await owner_conn.submit(ALARM_ID, "disarm", {"code": ""}))["code"] == "bad_request"
     assert (await owner_conn.submit(ALARM_ID, "disarm", {"code": "12\n34"}))["code"] == "bad_request"
     assert (await owner_conn.submit(ALARM_ID, "disarm", {"code": "1" * 33}))["code"] == "bad_request"
+
+
+async def test_alarm_option_b_plugin_stored_pin_and_audit(hass, start, caplog) -> None:
+    import base64, json
+    calls: list[ServiceCall] = []
+    _setup_alarm(hass, calls, state="armed_away")
+    stored_pin = "731904"
+    rig = await start(policy_members=_alarm_policy(), options={"alarm_codes": {ALARM_ID: stored_pin}})
+
+    # State mirror exposes only code_source="plugin", never the stored PIN
+    owner_conn = await rig.lan()
+    snap = await owner_conn.subscribe([ALARM_ID])
+    row = next(s for s in snap["states"] if s["entity_id"] == ALARM_ID)
+    assert row["attributes"]["code_source"] == "plugin"
+    assert "code" not in row["attributes"]
+    assert stored_pin not in str(snap)
+
+    # Disarm still requires Face ID + plugin-verified approval even with plugin-stored PIN
+    assert (await owner_conn.submit(ALARM_ID, "disarm"))["code"] == "approval_required"
+
+    # Approved disarm with NO code in command injects stored PIN only at HA service call time
+    with caplog.at_level(logging.DEBUG):
+        ch = await owner_conn.stepup(ALARM_ID, "disarm")
+        res = await owner_conn.submit(ALARM_ID, "disarm", {}, command_id=ch["command_id"], approval=owner_conn.approve(ch))
+    assert res["status"] == "done"
+    assert [(c.domain, c.service, dict(c.data)) for c in calls] == [
+        ("alarm_control_panel", "alarm_disarm", {"entity_id": ALARM_ID, "code": stored_pin}),
+    ]
+    assert stored_pin not in caplog.text
+    assert stored_pin not in str(rig.engine.audit.as_dict())
+    for ex in rig.engine.commands._executed.values():
+        assert stored_pin not in str(ex.fingerprint)
+
+    # Options flow: enabling/disabling stored PIN is audited without leaking PIN
+    flow = await hass.config_entries.options.async_init(rig.entry.entry_id)
+    new_pin = "552819"
+    with caplog.at_level(logging.DEBUG):
+        out = await hass.config_entries.options.async_configure(
+            flow["flow_id"],
+            {"share_presence": False, "alarm_panel": ALARM_ID, "alarm_code": new_pin, "clear_alarm_code": False},
+        )
+    assert out["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert rig.entry.options["alarm_codes"] == {ALARM_ID: new_pin}
+    assert new_pin not in caplog.text
+    audit_bodies = [json.loads(base64.urlsafe_b64decode(r["b"] + "==")) for r in rig.entry.runtime_data.engine.audit.rows]
+    assert any(b["kind"] == "alarm.code_source_changed" and b["entity_id"] == ALARM_ID and b["code_source"] == "plugin" for b in audit_bodies)
+    assert new_pin not in str(audit_bodies)
+
+    # Clearing stored PIN removes it and records audit entry back to "user"
+    flow2 = await hass.config_entries.options.async_init(rig.entry.entry_id)
+    out2 = await hass.config_entries.options.async_configure(
+        flow2["flow_id"],
+        {"share_presence": False, "alarm_panel": ALARM_ID, "clear_alarm_code": True},
+    )
+    assert out2["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert "alarm_codes" not in rig.entry.options
+    audit_bodies2 = [json.loads(base64.urlsafe_b64decode(r["b"] + "==")) for r in rig.entry.runtime_data.engine.audit.rows]
+    assert any(b["kind"] == "alarm.code_source_changed" and b["entity_id"] == ALARM_ID and b["code_source"] == "user" for b in audit_bodies2)

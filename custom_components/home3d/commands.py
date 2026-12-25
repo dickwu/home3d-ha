@@ -234,6 +234,7 @@ class CommandExecutor:
         identity: LinkIdentity,
         home_name: str,
         audit: AuditSpool,
+        alarm_codes: Mapping[str, str] | None = None,
     ) -> None:
         self._hass = hass
         self._store = store
@@ -241,6 +242,7 @@ class CommandExecutor:
         self._identity = identity
         self._home_name = home_name
         self._audit = audit
+        self._alarm_codes: dict[str, str] = {k: v for k, v in (alarm_codes or {}).items() if isinstance(k, str) and isinstance(v, str) and v}
         self._challenges: dict[str, Challenge] = {}
         self._executed: dict[str, _Executed] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -442,9 +444,13 @@ class CommandExecutor:
             return "state_changed"
         if challenge is None and self._sensitive(call, lookup):
             return "state_changed"
+        service_data = dict(call.data)
+        if call.domain == "alarm_control_panel" and "code" not in service_data:
+            if stored_code := self._alarm_codes.get(call.entity_id):
+                service_data["code"] = stored_code
         task = self._hass.async_create_task(
             self._hass.services.async_call(
-                call.domain, call.service, dict(call.data), blocking=True, context=Context()
+                call.domain, call.service, service_data, blocking=True, context=Context()
             ),
             f"home3d {call.action}",
         )

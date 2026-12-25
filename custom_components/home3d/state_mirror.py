@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -169,10 +169,11 @@ class Listener(Protocol):
 
 
 class StateMirror:
-    def __init__(self, hass: HomeAssistant, listener: Listener, *, presence: bool) -> None:
+    def __init__(self, hass: HomeAssistant, listener: Listener, *, presence: bool, alarm_code_entities: Iterable[str] = ()) -> None:
         self._hass = hass
         self._listener = listener
         self._domains = DOMAINS | PRESENCE_DOMAINS if presence else DOMAINS
+        self._alarm_code_entities: frozenset[str] = frozenset(alarm_code_entities)
         self._detector = EventDetector(hass)
         self._unsubs: list[CALLBACK_TYPE] = []
         self._refresh_unsub: CALLBACK_TYPE | None = None
@@ -384,6 +385,8 @@ class StateMirror:
             key: value for key, value in state.attributes.items()
             if key in attrs and key not in DENIED_ATTRIBUTES
         }
+        if _domain(entity_id) == "alarm_control_panel" and "code_source" in attrs:
+            attributes["code_source"] = "plugin" if entity_id in self._alarm_code_entities else "user"
         try:
             text = json_dumps(row | {"attributes": attributes})
             if limit is None or len(text.encode()) <= limit:

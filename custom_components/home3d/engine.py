@@ -25,6 +25,7 @@ from .const import (
     CONF_LAN_HOST,
     CONF_LAN_PORT,
     CONF_REALTIME_URL,
+    CONF_ALARM_CODES,
     CONF_SHARE_PRESENCE,
     DEFAULT_LAN_HOST,
     DEFAULT_LAN_PORT,
@@ -65,8 +66,13 @@ class Home3DEngine:
             hass, events, lambda: self._async_on_worker(self.events.as_dict)
         )
         self.identity = LinkIdentity.from_dict(entry.data["identity"])
+        raw_codes = entry.options.get(CONF_ALARM_CODES) or {}
+        self._alarm_codes: dict[str, str] = {
+            k: v for k, v in raw_codes.items() if isinstance(k, str) and isinstance(v, str) and v
+        }
         self.mirror = StateMirror(
-            hass, self, presence=entry.options.get(CONF_SHARE_PRESENCE, False)
+            hass, self, presence=entry.options.get(CONF_SHARE_PRESENCE, False),
+            alarm_code_entities=self._alarm_codes.keys(),
         )
         self.remote_access = True
         self.token: str | None = None
@@ -139,8 +145,14 @@ class Home3DEngine:
         self.events = EventSpool(events.get("events", ()))
         self.audit = AuditSpool(self.identity, clock, (main or {}).get("audit"))
         self.commands = CommandExecutor(
-            self.hass, self.store, self.mirror, self.identity, data["home_name"], self.audit
+            self.hass, self.store, self.mirror, self.identity, data["home_name"], self.audit,
+            alarm_codes=self._alarm_codes,
         )
+
+    def record_alarm_code_source_change(self, entity_id: str, code_source: str) -> None:
+        """Audit enabling/disabling plugin-stored alarm PIN (never includes the PIN)."""
+        self.audit.add("alarm.code_source_changed", True, entity_id=entity_id, code_source=code_source)
+        self._main_file.async_schedule(0.0)
 
     async def async_stop(self) -> None:
         self.mirror.async_stop()

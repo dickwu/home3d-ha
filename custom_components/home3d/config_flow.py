@@ -28,6 +28,7 @@ from .const import (
     CONF_LAN_HOST,
     CONF_LAN_PORT,
     CONF_REALTIME_URL,
+    CONF_ALARM_CODES,
     CONF_SHARE_PRESENCE,
     DEFAULT_BACKEND_URL,
     DEFAULT_LAN_HOST,
@@ -199,16 +200,52 @@ class Home3DConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class Home3DOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        existing_codes = {
+            k: v for k, v in (self.config_entry.options.get(CONF_ALARM_CODES) or {}).items()
+            if isinstance(k, str) and isinstance(v, str) and v
+        }
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            panel = (user_input.get("alarm_panel") or "").strip()
+            code = user_input.get("alarm_code") or ""
+            clear = bool(user_input.get("clear_alarm_code", False))
+            updated_codes = dict(existing_codes)
+            changed: tuple[str, str] | None = None
+            if panel:
+                if clear:
+                    if panel in updated_codes:
+                        del updated_codes[panel]
+                        changed = (panel, "user")
+                elif code:
+                    if len(code) > 32 or not all(0x20 <= ord(ch) <= 0x7E for ch in code):
+                        errors["alarm_code"] = "invalid_alarm_code"
+                    else:
+                        updated_codes[panel] = code
+                        changed = (panel, "plugin")
+            if not errors:
+                if changed is not None:
+                    rd = getattr(self.config_entry, "runtime_data", None)
+                    engine = getattr(rd, "engine", rd)
+                    if engine is not None and hasattr(engine, "record_alarm_code_source_change"):
+                        engine.record_alarm_code_source_change(*changed)
+                out: dict[str, Any] = {CONF_SHARE_PRESENCE: bool(user_input[CONF_SHARE_PRESENCE])}
+                if updated_codes:
+                    out[CONF_ALARM_CODES] = updated_codes
+                return self.async_create_entry(data=out)
         current = self.config_entry.options.get(CONF_SHARE_PRESENCE, False)
         return self.async_show_form(
             step_id="init",
             data_schema=probatio.Schema(
                 {
-                    probatio.Required(
-                        CONF_SHARE_PRESENCE, default=current
-                    ): selector.BooleanSelector()
+                    probatio.Required(CONF_SHARE_PRESENCE, default=current): selector.BooleanSelector(),
+                    probatio.Optional("alarm_panel"): selector.EntitySelector(
+                        selector.EntitySelectorConfig(domain="alarm_control_panel")
+                    ),
+                    probatio.Optional("alarm_code"): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                    probatio.Optional("clear_alarm_code", default=False): selector.BooleanSelector(),
                 }
             ),
+            errors=errors,
         )
