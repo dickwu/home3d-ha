@@ -16,7 +16,7 @@ from mock_backend import MockBackend, frame_validator
 
 from custom_components.home3d import const
 from custom_components.home3d.policy import LEVELS, PolicyStore, TrustedClock
-from custom_components.home3d.signing import SignatureError
+from custom_components.home3d.signing import SignatureError, approval_key_fingerprint
 from custom_components.home3d.trust import BackendTrust
 
 from .conftest import DOMAIN, OWNER, ROOT, member, members, quiet
@@ -25,6 +25,7 @@ CONTRACT = ROOT.parent / "contract"
 COMPONENT = ROOT / "custom_components/home3d"
 FRAMES = json.loads((CONTRACT / "fixtures/frames.json").read_text())
 CASES = json.loads((CONTRACT / "vectors/permissions.json").read_text())["cases"]
+FINGERPRINTS = json.loads((CONTRACT / "vectors/fingerprints.json").read_text())["cases"]
 LANGUAGES = ("translations/en.json", "translations/zh-Hans.json")
 
 
@@ -224,3 +225,8 @@ def test_signature_vectors(tmp_path) -> None:
     fresh.write_text(json.dumps(sections | {"tlv": [broken]}))
     with pytest.raises(AssertionError, match="fail=1"):
         tool("verify", fresh)
+
+
+@pytest.mark.parametrize("case", FINGERPRINTS, ids=lambda case: case["name"])
+def test_approval_key_fingerprint_matches_contract_vectors(case) -> None:
+    assert approval_key_fingerprint(case["approval_pubkey"]) == case["fingerprint"]

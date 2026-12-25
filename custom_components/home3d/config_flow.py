@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import time
 from typing import Any
@@ -37,7 +36,7 @@ from .const import (
 )
 from .identity import LinkIdentity, new_pairing_code
 from .pairing import BackendError, Claim, SessionExpired, check_backend_url, open_session, poll_claim
-from .signing import SignatureError, unb64u
+from .signing import SignatureError, approval_key_fingerprint
 from .trust import load_roots
 from .tunnel import tunnel_url
 
@@ -169,13 +168,12 @@ class Home3DConfigFlow(ConfigFlow, domain=DOMAIN):
         claim, identity = self._claim, self._identity
         assert claim is not None and identity is not None
         if user_input is None:
-            digest = hashlib.sha256(unb64u(claim.approval_pubkey)).hexdigest()[:12]
             return self.async_show_form(
                 step_id="confirm",
                 description_placeholders={
                     "home_name": claim.home_name,
                     "owner_name": claim.owner_name,
-                    "fingerprint": " ".join(digest[i : i + 4] for i in range(0, 12, 4)),
+                    "fingerprint": approval_key_fingerprint(claim.approval_pubkey),
                 },
             )
         await self.async_set_unique_id(identity.link_id)

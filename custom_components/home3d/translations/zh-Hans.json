@@ -22,7 +22,7 @@
       },
       "confirm": {
         "title": "连接到“{home_name}”？",
-        "description": "这台 Home Assistant 将绑定到 **{home_name}**，所有者是 **{owner_name}**。\n\n所有者设备公钥：`{fingerprint}`"
+        "description": "这台 Home Assistant 将绑定到 **{home_name}**，所有者是 **{owner_name}**。\n\n所有者设备公钥：`{fingerprint}`\n\n确认前请核对它与 Home3D 应用中显示的一致。"
       }
     },
     "error": {

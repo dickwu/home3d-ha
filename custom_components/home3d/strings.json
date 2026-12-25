@@ -22,7 +22,7 @@
       },
       "confirm": {
         "title": "Connect to {home_name}?",
-        "description": "This Home Assistant will be linked to **{home_name}**, owned by **{owner_name}**.\n\nOwner device key: `{fingerprint}`"
+        "description": "This Home Assistant will be linked to **{home_name}**, owned by **{owner_name}**.\n\nOwner device key: `{fingerprint}`\n\nCheck that this key matches what the Home3D app shows before confirming."
       }
     },
     "error": {

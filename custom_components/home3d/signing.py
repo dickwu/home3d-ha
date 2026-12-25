@@ -218,3 +218,9 @@ def pair_mac(code: str, side: str, message: bytes) -> str:
 
 def pair_mac_ok(code: str, side: str, message: bytes, mac: str) -> bool:
     return hmac.compare_digest(pair_mac(code, side, message), mac)
+
+
+def approval_key_fingerprint(pubkey_b64u: str) -> str:
+    """12 lowercase hex chars of SHA-256 over the raw public key bytes, grouped 4-4-4."""
+    digest = hashlib.sha256(unb64u(pubkey_b64u)).hexdigest()[:12]
+    return " ".join(digest[i : i + 4] for i in range(0, 12, 4))
