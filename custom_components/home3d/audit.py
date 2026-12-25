@@ -50,3 +50,34 @@ class AuditSpool:
         self._prev = b64u(hashlib.sha256(raw).digest())
         sig = b64u(self._identity.link_key.sign(lp(DOMAIN_AUDIT) + lp(raw)))
         self.rows.append({"b": b64u(raw), "s": sig})
+
+    def take(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Return up to limit queued audit rows without removing them until acknowledged."""
+        out: list[dict[str, Any]] = []
+        for row in self.rows:
+            out.append(row)
+            if len(out) >= limit:
+                break
+        return out
+
+    def ack(self, up_to_seq: int) -> bool:
+        """Drop rows whose sequence number is <= up_to_seq."""
+        from .signing import unb64u
+        removed = False
+        while self.rows:
+            try:
+                body = json.loads(unb64u(self.rows[0]["b"]))
+                seq = body.get("seq", 0)
+            except Exception:
+                self.rows.popleft()
+                removed = True
+                continue
+            if isinstance(seq, int) and seq <= up_to_seq:
+                self.rows.popleft()
+                removed = True
+            else:
+                break
+        if not self.rows and self.suppressed:
+            self.suppressed = 0
+            removed = True
+        return removed

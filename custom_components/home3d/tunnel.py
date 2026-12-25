@@ -104,6 +104,7 @@ class TunnelClient:
         self._registry_unacked: int | None = None
         self._registry_timer: asyncio.TimerHandle | None = None
         self._events_due = False
+        self._audit_due = False
         self._seen_watches: dict[str, int] = {}
         self._health_nonce: str | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -261,7 +262,7 @@ class TunnelClient:
         await ws.send_str(json_dumps({"type": "link.token_stored", "token_sha256": digest}))
         engine.link_problem(None)
         self._epoch = epoch
-        self._registry_due = self._events_due = True
+        self._registry_due = self._events_due = self._audit_due = True
         engine.events.new_connection()
         self._wake.set()
         engine.tunnel_state(connected=True)
@@ -339,6 +340,14 @@ class TunnelClient:
         while self._engine.remote_access and (events := self._engine.events.take()):
             await ws.send_str(json_dumps({"type": "event.batch", "events": events}))
 
+    def audit_changed(self) -> None:
+        self._audit_due = True
+        self._wake.set()
+
+    async def _send_audit(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+        if rows := self._engine.audit.take():
+            await ws.send_str(json_dumps({"type": "audit.batch", "rows": rows, "suppressed": self._engine.audit.suppressed}))
+
     def _state_rows(self, entity_ids: Iterable[str]) -> Iterator[str]:
         """Only what somebody may see leaves the home, even if the backend asks for more."""
         engine = self._engine
@@ -372,6 +381,9 @@ class TunnelClient:
                 if self._events_due:  # after the registry: the backend must know the entities
                     self._events_due = False
                     await self._send_events(ws)
+                if self._audit_due:
+                    self._audit_due = False
+                    await self._send_audit(ws)
                 if self._dirty and self._engine.store.clock.now() >= self._watch_until:
                     self.stop_watching()
                 if self._dirty:
@@ -396,6 +408,13 @@ class TunnelClient:
                     engine.apply_revocations(msg.get("revocations"))
                 case "watch.set":
                     self._set_watch(self._open(DOMAIN_WATCH, msg.get("watch")))
+                case "audit.applied":
+                    seq = msg.get("seq")
+                    if type(seq) is int and self._engine.audit.ack(seq):
+                        self._engine.schedule_save()
+                        if self._engine.audit.rows:
+                            self._audit_due = True
+                            self._wake.set()
                 case "registry.applied":
                     if msg.get("revision") == self._registry_unacked:
                         self._registry_acked()
