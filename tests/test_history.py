@@ -30,8 +30,8 @@ async def rig(recorder_mock, hass, start):
     limited = {"sensor.power": {"level": "view", "attrs": []}}
     rig = await start(
         policy_members=members(
-            mem_owner=member("owner", "person", table),
-            mem_res=member("tenant", "person", limited, history_from=int(time.time()) - HOUR),
+            mem_owner=member("owner", "resident", table),
+            mem_res=member("tenant", "resident", limited, history_from=int(time.time()) - HOUR),
         )
     )
     rig.now = int(time.time())
@@ -123,7 +123,7 @@ async def test_history_from(rig) -> None:
 
 
 async def test_expired_member(rig) -> None:
-    table = members(mem_owner=member("owner", "person", expires_at=rig.now - 1))
+    table = members(mem_owner=member("owner", "resident", expires_at=rig.now - 1))
     await rig.backend.send({"type": "policy.push", "policy": rig.backend.policy(6, table)})
     assert (await ask(rig, "sensor.power", start=1, end=2))["code"] == "not_visible"
 

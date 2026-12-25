@@ -305,6 +305,7 @@ class CommandExecutor:
                 "entity_id": call.entity_id,
                 "entity_name": info.name,
                 "area": info.area,
+                "floor": info.floor,
                 "state": view.state,
                 "action": call.action,
                 "params": dict(call.params),

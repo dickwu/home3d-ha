@@ -156,7 +156,7 @@ async def test_large_policy_arrives(start) -> None:
     attrs = ["brightness", "color_temp_kelvin", "friendly_name", "supported_color_modes", "color_mode"]
     row = {"level": "control", "attrs": attrs}
     table = {f"light.some_room_with_a_long_name_{n}": row for n in range(5000)}
-    policy = rig.backend.policy(6, {f"mem_{n}": member("adult", "person", table) for n in range(5)})
+    policy = rig.backend.policy(6, {f"mem_{n}": member("adult", "resident", table) for n in range(5)})
     assert 4 * 1024 * 1024 < len(policy["b"]) < const.TUNNEL_MAX_MESSAGE_BYTES
     await rig.backend.send({"type": "policy.push", "policy": policy})
     assert (await rig.backend.wait("policy.applied", policy_epoch=6, timeout=20))["policy_epoch"] == 6
