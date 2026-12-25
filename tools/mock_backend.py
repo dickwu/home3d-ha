@@ -284,7 +284,7 @@ class MockBackend:
                  "unit_of_measurement", "friendly_name"]
         table = {e["entity_id"]: {"level": "control_sensitive", "attrs": attrs}
                  for e in registry["entities"]}
-        member = {"role": "owner", "kind": "person", "expires_at": None, "history_from": None,
+        member = {"role": "owner", "kind": "resident", "expires_at": None, "history_from": None,
                   "entities": table}
         return self.policy(int(time.time()), {self.auto_policy_for: member})
 

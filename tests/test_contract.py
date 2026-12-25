@@ -50,7 +50,8 @@ def test_policy_lookups_agree_with_the_permission_vectors(server, case) -> None:
     trust = BackendTrust(server.roots)
     trust.accept(server.certificate, now)
     store = PolicyStore(server.home_id, server.link_id, trust, TrustedClock(), now)
-    assert store.apply_policy(server.policy(1, {"mem_1": member(who["role"], who["kind"], table)}))
+    wire_kind = "panel" if who["kind"] == "panel" or who["role"] == "panel" else ("guest" if who["role"] == "guest" else "resident")
+    assert store.apply_policy(server.policy(1, {"mem_1": member(who["role"], wire_kind, table)}))
 
     known = case["home"]["entities"].keys() | expected.keys()
     levels = {e: store.level("mem_1", e) for e in known}

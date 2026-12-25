@@ -320,7 +320,7 @@ def _valid_members(members: Any) -> bool:
         if (
             not isinstance(member, dict)
             or not isinstance(member.get("role"), str)
-            or not isinstance(member.get("kind"), str)
+            or member.get("kind") not in KINDS
             or not _optional_time(member, "expires_at")
             or not _optional_time(member, "history_from")
             or not isinstance(member.get("entities"), dict)
