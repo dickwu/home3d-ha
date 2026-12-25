@@ -70,6 +70,8 @@ class EntityInfo:
     # For the plugin only: not sent, so no reason for a new revision
     area: str = field(compare=False)
     device_classes: frozenset[str] = field(compare=False)
+    ha_floor_id: str | None = field(default=None, compare=False)
+    floor: str | None = field(default=None, compare=False)
 
     def row(self) -> dict[str, Any]:
         row: dict[str, Any] = {
@@ -290,7 +292,7 @@ class StateMirror:
                 entities_left_out += 1
                 continue
             state = self._hass.states.get(entry.entity_id)
-            catalog[entry.entity_id] = self._async_entity(entry, state, areas)
+            catalog[entry.entity_id] = self._async_entity(entry, state, areas, floors)
             if state:
                 states[entry.entity_id] = state
         self._warn_left_out(
@@ -300,7 +302,7 @@ class StateMirror:
 
     @callback
     def _async_entity(
-        self, entry: er.RegistryEntry, state: State | None, areas: Mapping[str, AreaInfo]
+        self, entry: er.RegistryEntry, state: State | None, areas: Mapping[str, AreaInfo], floors: Mapping[str, FloorInfo]
     ) -> EntityInfo:
         # HA's own rule: entity, else its device, else the parent of a child device.
         area = areas.get(er.async_get_effective_area_id(self._hass, entry) or "")
@@ -320,6 +322,8 @@ class StateMirror:
             device_class=_reported_class(entry, state, classes),
             device_classes=classes,
             members=members,
+            ha_floor_id=area.floor_id if area else None,
+            floor=floors[area.floor_id].name if area and area.floor_id and area.floor_id in floors else None,
         )
 
     @callback
@@ -363,6 +367,10 @@ class StateMirror:
         with self._lock:
             dirty, self._dirty = self._dirty, set()
         return dirty
+
+    def entity_ha_floor(self, entity_id: str) -> str | None:
+        info = self.catalog.get(entity_id)
+        return info.ha_floor_id if info else None
 
     def view(self, entity_id: str) -> EntityView | None:
         info, state = self.catalog.get(entity_id), self._states.get(entity_id)

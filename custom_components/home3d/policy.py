@@ -91,6 +91,7 @@ class PolicyStore:
     pinned: set[str] = field(default_factory=set)
     # After a new backend signing key: "policy" and "revocations" until its first one arrives.
     new_baseline: set[str] = field(default_factory=set)
+    floor_lookup: Callable[[str], str | None] | None = None
     # entity_id -> attributes that at least one member may see
     shared: dict[str, frozenset[str]] = field(default_factory=dict)
 
@@ -206,10 +207,19 @@ class PolicyStore:
     def member(self, member_id: str) -> dict[str, Any] | None:
         return self.policy["members"].get(member_id) if self.policy else None
 
+    def _floor_ok(self, entity_id: str, row: Mapping[str, Any]) -> bool:
+        """v3.2 §3.7 plugin floor check: hide entity if live HA floor disagrees with compiled ha_floor_id,
+        unless marked as a cross-floor exception."""
+        if self.floor_lookup is None or row.get("exception") or "ha_floor_id" not in row:
+            return True
+        return self.floor_lookup(entity_id) == row["ha_floor_id"]
+
     def level(self, member_id: str, entity_id: str) -> int:
         member = self.member(member_id)
         row = member["entities"].get(entity_id) if member else None
-        return LEVELS[row["level"]] if row else 0
+        if not row or not self._floor_ok(entity_id, row):
+            return 0
+        return LEVELS[row["level"]]
 
     def visible(self, member_id: str) -> dict[str, frozenset[str]]:
         """entity_id -> attributes this member may see."""
@@ -219,7 +229,7 @@ class PolicyStore:
         return {
             entity_id: frozenset(row.get("attrs", ())) - DENIED_ATTRIBUTES
             for entity_id, row in member["entities"].items()
-            if LEVELS[row["level"]] >= LEVELS["view"]
+            if LEVELS[row["level"]] >= LEVELS["view"] and self._floor_ok(entity_id, row)
         }
 
     def history_from(self, member_id: str, entity_ids: list[str]) -> int:
@@ -331,6 +341,8 @@ def _valid_members(members: Any) -> bool:
                 not isinstance(row, dict)
                 or row.get("level") not in LEVELS
                 or not _str_list(row.get("attrs", []))
+                or ("ha_floor_id" in row and row["ha_floor_id"] is not None and not isinstance(row["ha_floor_id"], str))
+                or ("exception" in row and not isinstance(row["exception"], bool))
             ):
                 return False
     return True

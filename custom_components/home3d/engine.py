@@ -119,6 +119,7 @@ class Home3DEngine:
             clock=clock,
             last_contact=data["paired_at"],
             approvers={data["owner_device_id"]: dict(data["owner_approver"])},
+            floor_lookup=self.mirror.entity_ha_floor,
         )
         if main:
             self.store.load(main["store"])
