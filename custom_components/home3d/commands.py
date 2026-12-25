@@ -6,6 +6,7 @@ The backend cannot widen anything in this file: extending it takes a plugin rele
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import math
 import secrets
@@ -57,6 +58,10 @@ ACTIONS: dict[tuple[str, str], tuple[str, frozenset[str], frozenset[str]]] = {
     ("lock", "lock"): ("lock", frozenset(), frozenset()),
     ("lock", "unlock"): ("unlock", frozenset(), frozenset()),
     ("lock", "open"): ("open", frozenset(), frozenset()),
+    ("alarm_control_panel", "arm_away"): ("alarm_arm_away", frozenset({"code"}), frozenset()),
+    ("alarm_control_panel", "arm_home"): ("alarm_arm_home", frozenset({"code"}), frozenset()),
+    ("alarm_control_panel", "arm_night"): ("alarm_arm_night", frozenset({"code"}), frozenset()),
+    ("alarm_control_panel", "disarm"): ("alarm_disarm", frozenset({"code"}), frozenset()),
 }
 HVAC_MODES = frozenset({"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"})
 HEATING_MODES = frozenset({"heat", "heat_cool", "auto"})
@@ -74,6 +79,18 @@ class ServiceCall:
     domain: str
     service: str
     data: Mapping[str, Any]
+
+    @property
+    def signed_params(self) -> tuple[tuple[str, str], ...]:
+        return tuple((k, v) for k, v in self.params if k != "code")
+
+    def matches_challenge(self, other: ServiceCall) -> bool:
+        return (self.entity_id, self.action, self.domain, self.service, self.signed_params) == (
+            other.entity_id, other.action, other.domain, other.service, other.signed_params,
+        )
+
+    def dedupe_params(self) -> tuple[tuple[str, str], ...]:
+        return tuple((k, hashlib.sha256(v.encode()).hexdigest() if k == "code" else v) for k, v in self.params)
 
 
 def build_call(entity_id: Any, action: Any, params: Any) -> ServiceCall:
@@ -109,6 +126,11 @@ def build_call(entity_id: Any, action: Any, params: Any) -> ServiceCall:
         if params["hvac_mode"] not in HVAC_MODES:
             raise SignatureError("bad_request", "hvac_mode")
         data["hvac_mode"] = params["hvac_mode"]
+    if "code" in params:
+        code = params["code"]
+        if not code or len(code) > 32 or not all(0x20 <= ord(ch) <= 0x7E for ch in code):
+            raise SignatureError("bad_request", "parameter value")
+        data["code"] = code
     return ServiceCall(entity_id, action, tuple(sorted(params.items())), domain, service, data)
 
 
@@ -122,6 +144,13 @@ def is_sensitive(
     """Judged from the action and HA's current state, never from a backend flag."""
     if call.domain == "lock" and call.action in ("unlock", "open"):
         return True
+    if call.domain == "alarm_control_panel":
+        if call.action == "disarm":
+            return True
+        view = lookup(call.entity_id)
+        if view is None or view.state != "disarmed":
+            return True
+        return call.entity_id in pinned
     if call.entity_id in pinned:
         return True
     view = lookup(call.entity_id)
@@ -205,6 +234,7 @@ class CommandExecutor:
         identity: LinkIdentity,
         home_name: str,
         audit: AuditSpool,
+        alarm_codes: Mapping[str, str] | None = None,
     ) -> None:
         self._hass = hass
         self._store = store
@@ -212,6 +242,7 @@ class CommandExecutor:
         self._identity = identity
         self._home_name = home_name
         self._audit = audit
+        self._alarm_codes: dict[str, str] = {k: v for k, v in (alarm_codes or {}).items() if isinstance(k, str) and isinstance(v, str) and v}
         self._challenges: dict[str, Challenge] = {}
         self._executed: dict[str, _Executed] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -238,6 +269,8 @@ class CommandExecutor:
         request_id, command_id = msg.get("request_id"), msg.get("command_id")
         if not _is_id(request_id) or not _is_id(command_id):
             raise SignatureError("bad_request")
+        if isinstance(msg.get("params"), dict) and "code" in msg["params"]:
+            raise SignatureError("bad_request", "code not allowed in challenge")
         call = build_call(msg.get("entity_id"), msg.get("action"), msg.get("params", {}))
         view, level = self._authorize(session, call)
         if not self._sensitive(call, self._mirror.view):
@@ -297,7 +330,7 @@ class CommandExecutor:
             raise SignatureError("expired")
         if (
             challenge.command_id != command_id
-            or challenge.call != call
+            or not challenge.call.matches_challenge(call)
             or approval.get("expires_at") != challenge.expires_at
         ):
             raise SignatureError("bad_signature", "does not match the challenge")
@@ -326,7 +359,7 @@ class CommandExecutor:
         if not _is_id(command_id):
             raise SignatureError("bad_request")
         call = build_call(msg.get("entity_id"), msg.get("action"), msg.get("params", {}))
-        fingerprint = (session.member_id, session.device_id, call.entity_id, call.action, call.params)
+        fingerprint = (session.member_id, session.device_id, call.entity_id, call.action, call.dedupe_params())
         self._store.check_session(session)
         if (previous := self._executed.get(command_id)) is not None:
             if previous.fingerprint != fingerprint:
@@ -411,9 +444,13 @@ class CommandExecutor:
             return "state_changed"
         if challenge is None and self._sensitive(call, lookup):
             return "state_changed"
+        service_data = dict(call.data)
+        if call.domain == "alarm_control_panel" and "code" not in service_data:
+            if stored_code := self._alarm_codes.get(call.entity_id):
+                service_data["code"] = stored_code
         task = self._hass.async_create_task(
             self._hass.services.async_call(
-                call.domain, call.service, dict(call.data), blocking=True, context=Context()
+                call.domain, call.service, service_data, blocking=True, context=Context()
             ),
             f"home3d {call.action}",
         )
@@ -422,7 +459,8 @@ class CommandExecutor:
             task.add_done_callback(_consume_exception)
             return "unknown_result"  # still running; the command_id stays taken, so it runs once
         if (err := task.exception()) is not None:
-            _LOGGER.warning("Service call for %s failed: %s", call.entity_id, err)
+            detail = type(err).__name__ if call.domain == "alarm_control_panel" else err
+            _LOGGER.warning("Service call for %s failed: %s", call.entity_id, detail)
             return "ha_error"
         return None
 

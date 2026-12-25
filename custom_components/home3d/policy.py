@@ -29,7 +29,7 @@ ADMIN_ROLES = ("owner", "admin")
 DENIED_ATTRIBUTES = frozenset(
     {
         "access_token", "entity_picture", "entity_picture_local", "latitude", "longitude",
-        "gps_accuracy", "code", "code_format", "token", "password", "stream_url", "ip_address",
+        "gps_accuracy", "code", "token", "password", "stream_url", "ip_address",
         "mac_address", "ssid", "bssid",
     }
 )

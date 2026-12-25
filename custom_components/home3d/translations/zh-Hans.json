@@ -50,12 +50,21 @@
       "init": {
         "title": "Home3D 选项",
         "data": {
-          "share_presence": "共享摄像头、人员和设备追踪器"
+          "share_presence": "共享摄像头、人员和设备追踪器",
+          "alarm_panel": "报警面板（可选本地 PIN）",
+          "alarm_code": "专用报警 PIN（仅存于 Home Assistant 本地）",
+          "clear_alarm_code": "移除所选报警面板的本地 PIN"
         },
         "data_description": {
-          "share_presence": "默认关闭。打开后，这些实体会列在 Home3D 里，由所有者决定谁能看到。经纬度坐标不会发送。"
+          "share_presence": "默认关闭。打开后，这些实体会列在 Home3D 里，由所有者决定谁能看到。经纬度坐标不会发送。",
+          "alarm_panel": "可选（方案 B）：选择报警面板并在 HA 本地保存专用 PIN，启用后 App 撤防只需面容 ID 验证即可免输密码。",
+          "alarm_code": "仅存于 Home Assistant 本地配置，绝不上传至 Home3D 服务器或 App，也绝不写入日志；启用与停用都会记入审计链。",
+          "clear_alarm_code": "打开后将删除本地保存的 PIN，恢复为 App 现场输入密码（方案 A）。"
         }
       }
+    },
+    "error": {
+      "invalid_alarm_code": "PIN 必须为 1 至 32 位可打印 ASCII 字符。"
     }
   },
   "issues": {

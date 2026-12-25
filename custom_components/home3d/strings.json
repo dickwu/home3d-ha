@@ -50,12 +50,21 @@
       "init": {
         "title": "Home3D options",
         "data": {
-          "share_presence": "Share cameras, people and device trackers"
+          "share_presence": "Share cameras, people and device trackers",
+          "alarm_panel": "Alarm panel (optional local PIN)",
+          "alarm_code": "Dedicated alarm PIN (stored only in Home Assistant)",
+          "clear_alarm_code": "Remove stored PIN for the selected alarm panel"
         },
         "data_description": {
-          "share_presence": "Off by default. When on, these entities are listed in Home3D, and the owner decides who may see them. Coordinates are never sent."
+          "share_presence": "Off by default. When on, these entities are listed in Home3D, and the owner decides who may see them. Coordinates are never sent.",
+          "alarm_panel": "Optional (Option B): pick an alarm panel to store a dedicated PIN locally in Home Assistant so Face ID disarm does not prompt for a PIN.",
+          "alarm_code": "Stored only in Home Assistant config entry options, never sent to Home3D servers or the app, and never logged. Enabling or disabling is audited.",
+          "clear_alarm_code": "Turn on to delete the locally stored PIN and return this panel to manual PIN entry."
         }
       }
+    },
+    "error": {
+      "invalid_alarm_code": "PIN must be 1 to 32 printable ASCII characters."
     }
   },
   "issues": {
