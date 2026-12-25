@@ -30,7 +30,7 @@ from .policy import DENIED_ATTRIBUTES
 _LOGGER = logging.getLogger(__name__)
 
 DOMAINS = frozenset(
-    {"light", "switch", "input_boolean", "climate", "cover", "lock", "sensor", "binary_sensor"}
+    {"light", "switch", "input_boolean", "climate", "cover", "lock", "alarm_control_panel", "sensor", "binary_sensor"}
 )
 PRESENCE_DOMAINS = frozenset({"camera", "person", "device_tracker"})  # only with the option on
 GUARDED_COVERS = frozenset({"garage", "gate", "door"})

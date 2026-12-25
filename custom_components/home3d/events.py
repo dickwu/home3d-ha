@@ -15,6 +15,7 @@ _LOGGER = logging.getLogger(__name__)
 NO_STATE = frozenset({"unavailable", "unknown"})
 # domain -> device classes that are logged; None = all entities of the domain
 LOGGED: dict[str, frozenset[str] | None] = {
+    "alarm_control_panel": None,
     "lock": None,
     "cover": frozenset({"garage", "gate", "door"}),
     "binary_sensor": frozenset(
@@ -22,6 +23,20 @@ LOGGED: dict[str, frozenset[str] | None] = {
          "moisture", "problem"}
     ),
 }
+
+
+CRITICAL_BINARY_CLASSES = frozenset({"smoke", "gas", "carbon_monoxide", "moisture"})
+
+
+def event_severity(domain: str, state: str, device_class: str | None = None) -> str:
+    if domain == "alarm_control_panel":
+        if state == "triggered":
+            return "critical"
+        if state == "pending":
+            return "high"
+    if domain == "binary_sensor" and state == "on" and device_class in CRITICAL_BINARY_CLASSES:
+        return "critical"
+    return "normal"
 
 
 def is_logged(domain: str, device_class: str | None) -> bool:
@@ -56,15 +71,20 @@ class EventDetector:
         # While HA starts, integrations restore and correct their states: that is not news.
         if previous in (None, new.state) or self._hass.state is not CoreState.running:
             return None
-        return {
+        domain = entity_id.partition(".")[0]
+        row: dict[str, Any] = {
             "event_id": f"ev_{secrets.token_hex(12)}",
             "entity_id": entity_id,
             "uid": uid,
-            "kind": entity_id.partition(".")[0],
+            "kind": domain,
             "state": new.state,
             "previous": previous,
             "ts": new.last_changed_timestamp,
         }
+        severity = event_severity(domain, new.state, new.attributes.get("device_class"))
+        if severity != "normal":
+            row["severity"] = severity
+        return row
 
 
 class EventSpool:
