@@ -47,7 +47,9 @@ async def test_pairing(hass, backend, http) -> None:
     result = await hass.config_entries.flow.async_configure(flow_id, {})
     assert result["step_id"] == "confirm"
     assert result["description_placeholders"]["home_name"] == "Lake House"
-    assert result["description_placeholders"]["fingerprint"] == approval_key_fingerprint(x963(app.approval_key))
+    assert result["description_placeholders"]["fingerprint"] == approval_key_fingerprint(
+        x963(app.approval_key)
+    )
     assert not hass.config_entries.async_entries(DOMAIN)  # nothing until the HA admin confirms
     result = await hass.config_entries.flow.async_configure(flow_id, {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
