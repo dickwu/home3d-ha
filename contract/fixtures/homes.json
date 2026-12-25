@@ -1,0 +1,4 @@
+{"homes": [
+  {"home_id": "home_lake", "name": "湖边小屋", "color": "green", "icon": "tree", "role": "owner", "kind": "person", "expires_at": null, "link_status": "linked"},
+  {"home_id": "home_city", "name": "City flat", "color": "blue", "icon": "building", "role": "tenant", "kind": "person", "expires_at": 1830000000, "link_status": "none"}
+]}

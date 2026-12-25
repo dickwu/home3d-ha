@@ -1,0 +1,32 @@
+{
+  "cursor": "ep1.42.7",
+  "unchanged": false,
+  "home": {
+    "home_id": "home_lake", "name": "湖边小屋", "color": "green", "icon": "tree", "version": 3, "policy_epoch": 7, "owner_name": "Alex",
+    "link": {"status": "linked", "online": true, "plugin_version": "0.1.0", "linked_at": 1798070000}
+  },
+  "me": {"member_id": "mem_1", "display_name": "Alex", "role": "owner", "kind": "person", "expires_at": null, "can_manage": true},
+  "multi_floor": true,
+  "floors_version": 5,
+  "floors": [
+    {"floor_id": "floor_2f", "name": "2F", "level_index": 1, "elevation_m": 3.0, "ceiling_height_m": 2.4, "ha_linked": true, "name_overridden": false, "primary_model_id": null, "basement_exposure": null, "version": 1},
+    {"floor_id": "floor_1f", "name": "1F", "level_index": 0, "elevation_m": 0.0, "ceiling_height_m": 2.7, "ha_linked": true, "name_overridden": false, "primary_model_id": null, "basement_exposure": null, "version": 2},
+    {"floor_id": "floor_b1", "name": "B1", "level_index": -1, "elevation_m": -2.7, "ceiling_height_m": null, "ha_linked": true, "name_overridden": true, "primary_model_id": null, "basement_exposure": "full_underground", "version": 1}
+  ],
+  "areas": [
+    {"area_id": "area_kitchen", "name": "Kitchen", "floor_id": "floor_1f", "pending": false},
+    {"area_id": "area_bedroom", "name": "Bedroom", "floor_id": "floor_2f", "pending": false},
+    {"area_id": "area_yard", "name": "Yard", "floor_id": null, "pending": false}
+  ],
+  "entities": [
+    {"entity_id": "light.kitchen", "name": "Kitchen light", "domain": "light", "device_class": null, "area_id": "area_kitchen", "floor_id": "floor_1f", "shared": false, "level": "control_sensitive"},
+    {"entity_id": "sensor.bedroom_temperature", "name": "Bedroom temperature", "domain": "sensor", "device_class": "temperature", "area_id": "area_bedroom", "floor_id": "floor_2f", "shared": false, "level": "view"},
+    {"entity_id": "lock.front_door", "name": "前门锁", "domain": "lock", "device_class": null, "area_id": null, "floor_id": null, "shared": true, "level": "view"},
+    {"entity_id": "switch.fountain", "name": "Fountain", "domain": "switch", "device_class": null, "area_id": "area_yard", "floor_id": null, "shared": false, "level": "control_sensitive"}
+  ],
+  "models": [
+    {"model_id": "model_1", "floor_id": "floor_1f", "name": "1F 扫描", "visibility": "home", "current_revision": 1, "revision_id": "rev_1", "files": [{"role": "original", "size": 1048576, "sha256": "n4bQgYhMfWWaL-qgxVrQFaO_TxsrC4Is0V1sFbDwCgg"}], "version": 1}
+  ],
+  "pins": [],
+  "setup": {"confirm_main_floor": false, "pending_areas": 0, "unassigned_entities": 0}
+}

@@ -1,0 +1,739 @@
+openapi: 3.1.0
+info:
+  title: Home3D API
+  version: "1"
+  description: |
+    REST side of contract/PROTOCOL.md. Errors are {"message": code}. Every home route answers 404 not_found to anyone who may not
+    know the object exists. The leak scan (backend/app/tests/leak_scan.rs) fails when a server route is missing here or in the scan.
+security: [{bearer: []}]
+paths:
+  /v1/meta:
+    get:
+      tags: [meta]
+      summary: "Protocol version, minimum app version and server switches"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Meta'}}}}
+  /v1/status:
+    get:
+      tags: [meta]
+      summary: "For monitoring: 503 when the workers behind the API have stopped"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [ok], properties: {ok: {type: boolean}}}}}}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/auth/email/start:
+    post:
+      tags: [auth]
+      summary: "Send a login code. The answer never says whether the account exists"
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EmailStart'}}}}
+      responses:
+        '202': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/EmailChallenge'}}}}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /v1/auth/email/verify:
+    post:
+      tags: [auth]
+      summary: "Exchange a code for a session on this device"
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EmailVerify'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Login'}}}}
+        '410': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /v1/auth/challenge:
+    post:
+      tags: [auth]
+      summary: "Nonce for renewing a session"
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DeviceRef'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Nonce'}}}}
+        '429': {$ref: '#/components/responses/Error'}
+  /v1/auth/token:
+    post:
+      tags: [auth]
+      summary: "Renew the access token with the device key"
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TokenRequest'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/AccessToken'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: "End this device's sessions"
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/auth/apple:
+    post:
+      tags: [auth]
+      summary: "Sign in with Apple. 404 while the switch is off"
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AppleLogin'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Login'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/auth/passkey/options:
+    post:
+      tags: [auth]
+      summary: "Start a passkey login. 404 while the switch is off"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/auth/passkey/verify:
+    post:
+      tags: [auth]
+      summary: "Finish a passkey login. 404 while the switch is off"
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PasskeyLogin'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Login'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/me/passkeys/options:
+    post:
+      tags: [me]
+      summary: "Start adding a passkey to this account. Takes a confirmed device. 404 while the switch is off"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/me/passkeys:
+    post:
+      tags: [me]
+      summary: "Finish adding a passkey. Takes a confirmed device. 404 while the switch is off"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PasskeyRegistration'}}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/approvals/challenge:
+    post:
+      tags: [me]
+      summary: "Nonce for one signed request"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ApprovalNonce'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/me:
+    get:
+      tags: [me]
+      summary: "The signed-in account"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Me'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+    patch:
+      tags: [me]
+      summary: "Change the display name"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MePatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Me'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [me]
+      summary: "Delete the account. Refused while it owns a home, and for an unconfirmed device while the account has a confirmed one (403 device_unconfirmed). [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /v1/me/identities:
+    get:
+      tags: [me]
+      summary: "Ways to sign in to this account"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/me/devices:
+    get:
+      tags: [me]
+      summary: "Devices of this account"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Devices'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/me/devices/{device_id}/approve:
+    parameters:
+      - {name: device_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [me]
+      summary: "Approve a pending device, or confirm an active one that nobody confirmed. Takes a confirmed device (403 device_unconfirmed). [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Device'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/me/devices/{device_id}:
+    parameters:
+      - {name: device_id, in: path, required: true, schema: {type: string}}
+    delete:
+      tags: [me]
+      summary: "Revoke a device everywhere, at once. Its own device always; any other takes a confirmed device (403 device_unconfirmed). [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/me/entitlements:
+    get:
+      tags: [me]
+      summary: "Plan and limits. Phase 1 allows everything"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/homes:
+    get:
+      tags: [homes]
+      summary: "Homes this account belongs to"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Homes'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+    post:
+      tags: [homes]
+      summary: "Create a home with an implicit 1F and a whole_house floor"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/HomeCreate'}}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/HomeCard'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    patch:
+      tags: [homes]
+      summary: "Change name, colour or icon"
+      parameters:
+        - {name: If-Match, in: header, required: true, schema: {type: string}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/HomePatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/HomeCard'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [homes]
+      summary: "Delete the home and everything in it. [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/members:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [members]
+      summary: "Members. Admins see everyone, others see themselves"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Members'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/members/{member_id}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: member_id, in: path, required: true, schema: {type: string}}
+    delete:
+      tags: [members]
+      summary: "Remove a member. [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/leave:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [members]
+      summary: "Leave the home. The owner can't"
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/invitations:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [members]
+      summary: "Open invitations"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Invitations'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    post:
+      tags: [members]
+      summary: "Create an invitation. The code is shown once. [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationCreate'}}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationCreated'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/invitations/{invitation_id}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: invitation_id, in: path, required: true, schema: {type: string}}
+    delete:
+      tags: [members]
+      summary: "Withdraw an invitation. [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/invitations/lookup:
+    post:
+      tags: [members]
+      summary: "What an invitation code leads to"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationCode'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationPreview'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /v1/invitations/accept:
+    post:
+      tags: [members]
+      summary: "Join the home"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationCode'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/HomeCard'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/admin/access:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [admin]
+      summary: "Roles, rules, sets, scopes, exceptions and pending areas"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Access'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/admin/audit:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [admin]
+      summary: "Audit log, newest first"
+      parameters:
+        - {name: before, in: query, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/admin/changes/preview:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [admin]
+      summary: "What each member would gain and lose"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Changes'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ChangePreview'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/admin/changes:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [admin]
+      summary: "Apply a batch of access changes atomically. [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Changes'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ChangeResult'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/plugin/pairing-sessions:
+    post:
+      tags: [plugin]
+      summary: "Start pairing (called by the plugin)"
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PairingStart'}}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /v1/plugin/pairing-sessions/{session_id}:
+    parameters:
+      - {name: session_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [plugin]
+      summary: "Poll a pairing session (called by the plugin)"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/pairing/lookup:
+    post:
+      tags: [plugin]
+      summary: "Find the plugin behind a pairing code"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PairingLookup'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/PairingFound'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/link/claim:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [plugin]
+      summary: "Bind the plugin to this home. Takes a confirmed device, or the one that made the home (403 device_unconfirmed)"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PairClaim'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/link:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [plugin]
+      summary: "Plugin link status"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/LinkStatus'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/realtime-ticket:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [connect]
+      summary: "One-time ticket for the app WebSocket"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Ticket'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/lan-grant:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [connect]
+      summary: "LAN login grant. 404 while the switch is off"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/floors:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [floors]
+      summary: "Visible floors"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Floors'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    post:
+      tags: [floors]
+      summary: "Add a floor. Owner and admins. A name the home already uses: 409 name_taken"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FloorCreate'}}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Floor'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/floors/{floor_id}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: floor_id, in: path, required: true, schema: {type: string}}
+    patch:
+      tags: [floors]
+      summary: "Change name, elevation, ceiling height or basement preset"
+      parameters:
+        - {name: If-Match, in: header, required: true, schema: {type: string}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FloorPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Floor'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/floors/order:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    put:
+      tags: [floors]
+      summary: "Reorder all floors and choose the main one"
+      parameters:
+        - {name: If-Match, in: header, required: true, schema: {type: string}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FloorOrder'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Floors'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/sync:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [data]
+      summary: "Everything the member may see, apart from live state"
+      parameters:
+        - {name: since, in: query, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Sync'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/events:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [data]
+      summary: "Events, newest first"
+      parameters:
+        - {name: before, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Events'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/prefs:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [data]
+      summary: "The member's own display preferences"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    put:
+      tags: [data]
+      summary: "Replace them"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Prefs'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/uploads:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [files]
+      summary: "Start a chunked upload of a model file"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/UploadCreate'}}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Upload'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/uploads/{upload_id}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: upload_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [files]
+      summary: "Upload progress"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Upload'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [files]
+      summary: "Cancel an upload"
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/uploads/{upload_id}/parts/{n}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: upload_id, in: path, required: true, schema: {type: string}}
+      - {name: n, in: path, required: true, schema: {type: string}}
+    put:
+      tags: [files]
+      summary: "Send one part"
+      parameters:
+        - {name: Content-Digest, in: header, required: true, description: 'sha-256=:<base64>: (RFC 9530)', schema: {type: string}}
+        - {name: Upload-Offset, in: header, required: true, schema: {type: integer}}
+      requestBody: {required: true, content: {application/octet-stream: {}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/uploads/{upload_id}/complete:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: upload_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [files]
+      summary: "Check the whole file and publish the model"
+      responses:
+        '202': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Upload'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/revisions/{revision_id}/files/{role}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: revision_id, in: path, required: true, schema: {type: string}}
+      - {name: role, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [files]
+      summary: "Download a model file, with Range support"
+      responses:
+        '200': {description: The file, content: {application/octet-stream: {}}}
+        '206': {description: Part of the file}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes: {bearer: {type: http, scheme: bearer}}
+  parameters:
+    Approval: {name: X-Home3D-Approval, in: header, required: true, description: "<nonce>.<expires_at>.<sig>, see PROTOCOL.md section 2", schema: {type: string}}
+  responses:
+    Error: {description: 'An error code', content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  schemas:
+    Error: {type: object, required: [message], properties: {message: {type: string}}}
+    Any: {type: object}
+    Meta: {type: object, required: [protocol, min_app_version, features], properties: {protocol: {type: integer}, min_app_version: {type: string}, features: {type: object, additionalProperties: {type: boolean}}}}
+    EmailStart: {type: object, required: [email], properties: {email: {type: string, maxLength: 254}, locale: {type: string}}}
+    EmailChallenge: {type: object, required: [challenge_id, expires_in, resend_in], properties: {challenge_id: {type: string}, expires_in: {type: integer}, resend_in: {type: integer}}}
+    NewDevice:
+      type: object
+      required: [name, platform, device_pubkey, approval_pubkey]
+      properties: {name: {type: string}, platform: {type: string, enum: [ios, ipados]}, device_pubkey: {type: string}, approval_pubkey: {type: string}}
+    EmailVerify: {type: object, required: [challenge_id, code, sig, device], properties: {challenge_id: {type: string}, code: {type: string, pattern: '^[0-9]{6}$'}, sig: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}}}
+    AppleLogin: {type: object, required: [identity_token, nonce, sig, device], properties: {identity_token: {type: string}, nonce: {type: string}, sig: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}}}
+    PasskeyLogin: {type: object, required: [challenge_id, credential, sig, device], properties: {challenge_id: {type: string}, credential: {type: object}, sig: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}}}
+    PasskeyRegistration: {type: object, required: [challenge_id, credential], properties: {challenge_id: {type: string}, credential: {type: object}}}
+    DeviceRef: {type: object, required: [device_id], properties: {device_id: {type: string}}}
+    Nonce: {type: object, required: [nonce, expires_in], properties: {nonce: {type: string}, expires_in: {type: integer}}}
+    ApprovalNonce: {type: object, required: [nonce, expires_at], properties: {nonce: {type: string}, expires_at: {type: integer}}}
+    TokenRequest: {type: object, required: [device_id, nonce, sig], properties: {device_id: {type: string}, nonce: {type: string}, sig: {type: string}}}
+    AccessToken: {type: object, required: [access_token, expires_at], properties: {access_token: {type: string}, expires_at: {type: integer}}}
+    User: {type: object, required: [user_id, display_name], properties: {user_id: {type: string}, display_name: {type: string}, email: {type: [string, 'null']}}}
+    Device:
+      type: object
+      required: [device_id, name, platform, status, activation, confirmed, created_at, current]
+      properties: {device_id: {type: string}, name: {type: string}, platform: {type: string}, status: {type: string, enum: [active, pending]}, pending_until: {type: [integer, 'null']}, activation: {type: string, enum: [first_device, approved, strong_login, legacy, wait, no_home], description: How the device got in. See PROTOCOL.md section 2}, confirmed: {type: boolean, description: 'False for wait and no_home. Such a device gets 403 device_unconfirmed for what could shut the owner out'}, created_at: {type: integer}, last_seen_at: {type: [integer, 'null']}, current: {type: boolean}}
+    Devices: {type: object, required: [devices], properties: {devices: {type: array, items: {$ref: '#/components/schemas/Device'}}}}
+    Login: {type: object, required: [access_token, expires_at, user, device], properties: {access_token: {type: string}, expires_at: {type: integer}, user: {$ref: '#/components/schemas/User'}, device: {$ref: '#/components/schemas/Device'}}}
+    Me: {type: object, required: [user, device], properties: {user: {$ref: '#/components/schemas/User'}, device: {$ref: '#/components/schemas/Device'}}}
+    MePatch: {type: object, required: [display_name], properties: {display_name: {type: string, minLength: 1, maxLength: 60}}}
+    Color: {type: string, enum: [green, blue, orange, purple, red, teal, yellow, gray]}
+    Icon: {type: string, enum: [house, building, tree, sailboat, mountain, sun, snowflake, star]}
+    HomeCreate: {type: object, required: [name, color, icon], properties: {name: {type: string, minLength: 1, maxLength: 60}, color: {$ref: '#/components/schemas/Color'}, icon: {$ref: '#/components/schemas/Icon'}}}
+    HomePatch: {type: object, properties: {name: {type: string, minLength: 1, maxLength: 60}, color: {$ref: '#/components/schemas/Color'}, icon: {$ref: '#/components/schemas/Icon'}}}
+    HomeCard:
+      type: object
+      required: [home_id, name, color, icon, role, kind, link_status]
+      properties: {home_id: {type: string}, name: {type: string}, color: {$ref: '#/components/schemas/Color'}, icon: {$ref: '#/components/schemas/Icon'}, version: {type: integer}, role: {type: string}, kind: {type: string}, expires_at: {type: [integer, 'null']}, link_status: {type: string, enum: [none, pending, linked, frozen]}}
+    Homes: {type: object, required: [homes], properties: {homes: {type: array, items: {$ref: '#/components/schemas/HomeCard'}}}}
+    FloorScope: {description: "'*' or a list of floor IDs", oneOf: [{type: string, const: '*'}, {type: array, items: {type: string}}]}
+    Role: {type: string, enum: [owner, admin, adult, child, guest, tenant, panel]}
+    GrantableRole: {type: string, enum: [admin, adult, child, guest, tenant], description: Never owner. Only the owner may grant or take away admin (403 otherwise)}
+    Member:
+      type: object
+      required: [member_id, display_name, role, kind]
+      properties: {member_id: {type: string}, display_name: {type: string}, role: {$ref: '#/components/schemas/Role'}, kind: {type: string}, expires_at: {type: [integer, 'null']}, joined_at: {type: integer}, floor_scope: {$ref: '#/components/schemas/FloorScope'}}
+    Members: {type: object, required: [members], properties: {members: {type: array, items: {$ref: '#/components/schemas/Member'}}}}
+    InvitationCreate: {type: object, required: [role], properties: {role: {$ref: '#/components/schemas/GrantableRole'}, floor_scope: {$ref: '#/components/schemas/FloorScope'}, member_expires_at: {type: [integer, 'null']}}}
+    InvitationCreated: {type: object, required: [invitation_id, code, expires_at], properties: {invitation_id: {type: string}, code: {type: string, description: 16 characters of Crockford base32}, expires_at: {type: integer}}}
+    Invitations: {type: object, required: [invitations], properties: {invitations: {type: array, items: {type: object}}}}
+    InvitationCode: {type: object, required: [code], properties: {code: {type: string}}}
+    InvitationPreview: {type: object, required: [home_name, color, icon, role, invited_by], properties: {home_name: {type: string}, color: {$ref: '#/components/schemas/Color'}, icon: {$ref: '#/components/schemas/Icon'}, role: {type: string}, invited_by: {type: string}, member_expires_at: {type: [integer, 'null']}}}
+    Access: {type: object, required: [policy_epoch, roles, rules, entity_sets, members, areas], properties: {policy_epoch: {type: integer}, roles: {type: array}, rules: {type: array}, entity_sets: {type: array}, members: {type: array}, areas: {type: array}}}
+    Changes:
+      type: object
+      required: [base_epoch, changes]
+      properties:
+        base_epoch: {type: integer, description: The policy_epoch the changes were made against}
+        changes: {type: array, minItems: 1, maxItems: 100, items: {$ref: '#/components/schemas/Change'}}
+    Change:
+      type: object
+      required: [op]
+      description: |
+        op and its fields:
+        member.role {member_id, role: a GrantableRole} · member.floor_scope {member_id, floor_scope} · member.expires {member_id, expires_at}
+        rule.set {subject, object, level} · rule.clear {subject, object}
+        exception.set {member_id, entity_id, level} · exception.clear {member_id, entity_id}
+        entity_set.put {set_id?, name, entities, devices} · entity_set.delete {set_id}
+        area.assign_floor {area_id, floor_id|null} · area.confirm_floor {area_id}
+        floor.link_ha {floor_id, ha_floor_id} · floor.unlink_ha {floor_id} · floor.delete {floor_id} · floor.confirm_main {}
+        model.confirm_floor {model_id} · link.unfreeze {}
+        subject is role:<role> or member:<member_id>; object is entity:<entity_id>, entity_set:<set_id>, area:<area_id>, floor:<floor_id>, domain:<domain>, model:<model_id> or all.
+      properties: {op: {type: string}}
+    ChangePreview: {type: object, required: [members], properties: {members: {type: array, items: {type: object, required: [member_id, gains, loses], properties: {member_id: {type: string}, gains: {type: array}, loses: {type: array}}}}}}
+    ChangeResult: {type: object, required: [policy_epoch], properties: {policy_epoch: {type: integer}}}
+    PairingStart: {type: object, required: [code_hash, link_id, link_pubkey, spki_sha256, plugin_mac, version], properties: {code_hash: {type: string}, link_id: {type: string}, link_pubkey: {type: string}, spki_sha256: {type: string}, plugin_mac: {type: string}, version: {type: string}}}
+    PairingLookup: {type: object, required: [code_hash], properties: {code_hash: {type: string}}}
+    PairingFound: {type: object, required: [session_id, link_id, link_pubkey, spki_sha256, plugin_mac], properties: {session_id: {type: string}, link_id: {type: string}, link_pubkey: {type: string}, spki_sha256: {type: string}, plugin_mac: {type: string}}}
+    PairClaim: {type: object, required: [session_id, member_id, device_id, device_pubkey, approval_pubkey, sig, app_mac], properties: {session_id: {type: string}, member_id: {type: string}, device_id: {type: string}, device_pubkey: {type: string}, approval_pubkey: {type: string}, sig: {type: string}, app_mac: {type: string}}}
+    LinkStatus: {type: object, required: [status, online], properties: {status: {type: string, enum: [none, pending, linked, frozen]}, online: {type: boolean}, plugin_version: {type: [string, 'null']}, linked_at: {type: [integer, 'null']}, frozen_at: {type: [integer, 'null']}}}
+    Ticket: {type: object, required: [ticket, url], properties: {ticket: {type: string}, url: {type: string}}}
+    Floor:
+      type: object
+      required: [floor_id, name, level_index, elevation_m, version]
+      properties: {floor_id: {type: string}, name: {type: string}, level_index: {type: integer}, elevation_m: {type: number}, ceiling_height_m: {type: [number, 'null']}, ha_linked: {type: boolean}, name_overridden: {type: boolean}, primary_model_id: {type: [string, 'null']}, basement_exposure: {type: [string, 'null']}, version: {type: integer}}
+    Floors: {type: object, required: [floors, floors_version], properties: {floors_version: {type: [integer, 'null'], description: null unless the caller is owner or admin}, floors: {type: array, items: {$ref: '#/components/schemas/Floor'}}}}
+    FloorCreate:
+      type: object
+      required: [name]
+      description: Exactly one of level_index and position
+      oneOf: [{required: [level_index]}, {required: [position]}]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 40}
+        level_index: {type: integer, description: 'Counted from the main floor, never 0. The floor at that level and those beyond it move one further out. A level that would leave a gap: 422'}
+        position: {type: string, enum: [top, bottom]}
+        ceiling_height_m: {type: [number, 'null']}
+        basement_exposure: {type: [string, 'null'], enum: [full_underground, lookout, walkout, null], description: Only below the main floor}
+    FloorPatch: {type: object, properties: {name: {type: string, minLength: 1, maxLength: 40}, elevation_m: {type: number}, ceiling_height_m: {type: [number, 'null']}, basement_exposure: {type: [string, 'null'], enum: [full_underground, lookout, walkout, null]}}}
+    FloorOrder: {type: object, required: [main_floor_id, floor_ids], properties: {main_floor_id: {type: string}, floor_ids: {type: array, items: {type: string}, description: Every level floor of the home, top first}}}
+    Sync: {type: object, required: [cursor], description: See fixtures/sync.json, properties: {cursor: {type: string}, unchanged: {type: boolean}}}
+    Events: {type: object, required: [events], properties: {events: {type: array, items: {type: object, required: [event_id, entity_id, kind, state, ts]}}, next_before: {type: [number, 'null']}}}
+    Prefs: {type: object, description: Free-form JSON object up to 16 KiB}
+    UploadCreate: {type: object, required: [floor_id, model_name, size, sha256, chunk_size], properties: {floor_id: {type: string}, model_id: {type: string, description: Add a revision to this model instead of making a new one}, model_name: {type: string}, visibility: {type: string, enum: [private, home]}, size: {type: integer}, sha256: {type: string}, chunk_size: {type: integer}}}
+    Upload: {type: object, required: [upload_id, state], properties: {upload_id: {type: string}, state: {type: string, enum: [receiving, verifying, ready, failed]}, received: {type: array, items: {type: integer}}, model_id: {type: string}, revision_id: {type: string}, error: {type: [string, 'null']}}}

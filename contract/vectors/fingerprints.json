@@ -1,0 +1,20 @@
+{
+  "format": "sha256(raw_approval_pubkey_bytes).hexdigest()[:12] grouped 4-4-4",
+  "cases": [
+    {
+      "name": "python_vector_approval_key",
+      "approval_pubkey": "BLhsdivOhnsj5WpOmqI6qqudOrJGVjS17SKZe0jZmqs0KHEykozh_JExDYnjjMc77l8N2m-188ozOIZSxw86pJE",
+      "fingerprint": "07d5 35c2 8565"
+    },
+    {
+      "name": "leading_zero_byte",
+      "approval_pubkey": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAag",
+      "fingerprint": "004b 714e 0926"
+    },
+    {
+      "name": "all_zero_payload",
+      "approval_pubkey": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "fingerprint": "59ef 1a5a 00f3"
+    }
+  ]
+}

@@ -21,7 +21,7 @@ from custom_components.home3d.trust import BackendTrust
 
 from .conftest import DOMAIN, OWNER, ROOT, member, members, quiet
 
-CONTRACT = ROOT.parent / "contract"
+CONTRACT = ROOT / "contract"
 COMPONENT = ROOT / "custom_components/home3d"
 FRAMES = json.loads((CONTRACT / "fixtures/frames.json").read_text())
 CASES = json.loads((CONTRACT / "vectors/permissions.json").read_text())["cases"]

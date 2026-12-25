@@ -1,0 +1,5 @@
+{
+  "access_token": "example-token-not-a-secret", "expires_at": 1798070900,
+  "user": {"user_id": "user_1", "display_name": "Alex", "email": "alex@example.com"},
+  "device": {"device_id": "dev_1", "name": "iPhone", "platform": "ios", "status": "active", "pending_until": null, "activation": "first_device", "confirmed": true, "created_at": 1798070000, "last_seen_at": 1798070000, "current": true}
+}

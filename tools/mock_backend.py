@@ -23,7 +23,7 @@ KID = "backend-1"
 CONTACT = signing.DOMAIN_CONTACT
 DAY = 86_400
 SCHEMA = json.loads(
-    (Path(__file__).resolve().parents[2] / "contract/messages.schema.json").read_text()
+    (Path(__file__).resolve().parents[1] / "contract/messages.schema.json").read_text()
 )
 Key = ed25519.Ed25519PrivateKey
 

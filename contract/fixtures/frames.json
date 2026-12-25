@@ -1,0 +1,57 @@
+{
+  "tunnel_in": [
+    {"type": "link.challenge", "nonce": "AAAA"},
+    {"type": "link.ok", "home_id": "home_lake", "tunnel_epoch": 4, "next_token": "BBBB"},
+    {"type": "trust.push", "backend_key": {"d": "home3d.backend-key.v1", "k": "root-online", "b": "e30", "s": "AA"}},
+    {"type": "policy.push", "policy": {"d": "home3d.policy.v1", "k": "backend-1", "b": "e30", "s": "AA"}},
+    {"type": "revocations.push", "revocations": {"d": "home3d.revocations.v1", "k": "backend-1", "b": "e30", "s": "AA"}},
+    {"type": "watch.set", "watch": {"d": "home3d.watch.v1", "k": "backend-1", "b": "e30", "s": "AA"}},
+    {"type": "registry.applied", "revision": 12},
+    {"type": "event.applied", "event_ids": ["ev_1"]},
+    {"type": "history.query", "request_id": "h1", "member_id": "mem_1", "entity_ids": ["sensor.bedroom_temperature"], "start": 1798000000, "end": 1798070000, "max_points": 400},
+    {"type": "health.ack", "t": 1798070000, "ack": {"d": "home3d.contact.v1", "k": "backend-1", "b": "e30", "s": "AA"}},
+    {"type": "drain", "within_ms": 30000},
+    {"type": "error", "code": "link_frozen"}
+  ],
+  "tunnel_out": [
+    {"type": "link.proof", "link_id": "link_1", "nonce": "AAAA", "sig": "AA", "version": "0.1.0", "token": null},
+    {"type": "link.token_stored", "token_sha256": "AAAA"},
+    {"type": "health", "t": 1798070000, "nonce": "AAAA"},
+    {"type": "health", "t": 1798070001, "nonce": "AAAA", "remote_access": false},
+    {"type": "policy.applied", "policy_epoch": 7},
+    {"type": "registry.sync", "revision": 12,
+     "floors": [{"ha_floor_id": "ground", "name": "1F", "level": 0}, {"ha_floor_id": "attic", "name": "Attic", "level": null}],
+     "areas": [{"ha_area_id": "kitchen", "name": "Kitchen", "ha_floor_id": "ground"}, {"ha_area_id": "yard", "name": "Yard", "ha_floor_id": null}],
+     "entities": [
+       {"uid": "a1b2", "entity_id": "light.kitchen", "name": "Kitchen light", "device_class": null, "ha_area_id": "kitchen", "ha_device_id": "d1"},
+       {"uid": "c3d4", "entity_id": "light.all", "name": "All lights", "device_class": null, "ha_area_id": null, "ha_device_id": null, "members": ["light.kitchen"]}]},
+    {"type": "state.batch", "states": [{"entity_id": "light.kitchen", "state": "on", "attributes": {"brightness": 128}, "ts": 1798070000.25}]},
+    {"type": "event.batch", "events": [{"event_id": "ev_1", "entity_id": "lock.front_door", "uid": "e5f6", "kind": "lock", "state": "unlocked", "previous": "locked", "ts": 1798070000.5}]},
+    {"type": "history.result", "request_id": "h1", "series": [{"entity_id": "sensor.bedroom_temperature", "points": [[1798000000, "21.5"], [1798003600, "21.0"]]}]},
+    {"type": "error", "code": "not_visible", "request_id": "h1"}
+  ],
+  "app_in": [
+    {"type": "hello", "home_id": "home_lake", "member_id": "mem_1", "tunnel_epoch": 4},
+    {"type": "snapshot", "seq": 10, "complete": true, "states": [{"entity_id": "light.kitchen", "state": "on", "attributes": {"brightness": 128, "friendly_name": "Kitchen light"}, "ts": 1798070000.25}]},
+    {"type": "entities.changed", "seq": 11, "states": [{"entity_id": "light.kitchen", "state": "off", "attributes": {}, "ts": 1798070001}]},
+    {"type": "home.status", "online": false, "tunnel_epoch": 4, "reason": "link_frozen"},
+    {"type": "home.status", "online": false, "tunnel_epoch": 4, "reason": "remote_access_off"},
+    {"type": "acl.changed", "policy_epoch": 8},
+    {"type": "acl.changed", "policy_epoch": null},
+    {"type": "sync.changed", "floor_ids": ["floor_1f"]},
+    {"type": "sync.changed", "floor_ids": null},
+    {"type": "event.logged", "event": {"event_id": "ev_1", "entity_id": "lock.front_door", "kind": "lock", "state": "unlocked", "previous": "locked", "ts": 1798070000.5}},
+    {"type": "history.result", "request_id": "h1", "series": [{"entity_id": "sensor.bedroom_temperature", "points": [[1798000000, "21.5"]]}]},
+    {"type": "pong", "t": 5},
+    {"type": "drain", "within_ms": 30000},
+    {"type": "error", "code": "not_visible", "request_id": "h1"},
+    {"type": "session.revoked"}
+  ],
+  "app_out": [
+    {"type": "auth", "ticket": "AAAA"},
+    {"type": "subscribe", "entities": null},
+    {"type": "resync"},
+    {"type": "history.query", "request_id": "h1", "entity_ids": ["sensor.bedroom_temperature"], "start": 1798000000, "end": 1798070000},
+    {"type": "ping", "t": 5}
+  ]
+}
