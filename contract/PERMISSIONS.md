@@ -51,10 +51,10 @@ because it was made or begun while the home had one, is visible only with `*` un
 | Role | Rules |
 |---|---|
 | `owner`, `admin` | see above |
-| `adult` | `all = control` |
-| `child` | `all = view`, `domain lock = none` |
+| `adult` | `all = control`, `domain alarm_control_panel = control` (arm-only; disarm/mode-change require explicit per-member `control_sensitive` grant) |
+| `child` | `all = view`, `domain lock = none`, `domain alarm_control_panel = none` |
 | `guest` | none |
-| `tenant` | none; choose floors, then `floor = control` for them. An invitation without `floor_scope` means no floor (for every other role: all) |
+| `tenant` | `domain alarm_control_panel = none`; choose floors, then `floor = control` for them. An invitation without `floor_scope` means no floor (for every other role: all) |
 | `panel` | `all = control` |
 
 ## Interpretation notes

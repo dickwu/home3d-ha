@@ -1,1179 +1,1219 @@
 {
- "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "Home3D WebSocket frames",
- "description": "tunnel_* as seen by the plugin, app_* as seen by the app. See PROTOCOL.md.",
- "$defs": {
-  "envelope": {
-   "type": "object",
-   "properties": {
-    "d": {
-     "type": "string"
-    },
-    "k": {
-     "type": "string"
-    },
-    "b": {
-     "type": "string"
-    },
-    "s": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "d",
-    "k",
-    "b",
-    "s"
-   ]
-  },
-  "state": {
-   "type": "object",
-   "properties": {
-    "entity_id": {
-     "type": "string"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Home3D WebSocket frames",
+  "description": "tunnel_* as seen by the plugin, app_* as seen by the app. See PROTOCOL.md.",
+  "$defs": {
+    "envelope": {
+      "type": "object",
+      "properties": {
+        "d": {
+          "type": "string"
+        },
+        "k": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "s": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "d",
+        "k",
+        "b",
+        "s"
+      ]
     },
     "state": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "attributes": {
-     "type": "object"
-    },
-    "ts": {
-     "type": "number"
-    }
-   },
-   "required": [
-    "entity_id",
-    "state",
-    "attributes",
-    "ts"
-   ]
-  },
-  "series": {
-   "type": "object",
-   "properties": {
-    "entity_id": {
-     "type": "string"
-    },
-    "points": {
-     "type": "array",
-     "items": {
-      "type": "array",
-      "prefixItems": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "string"
-       }
-      ],
-      "minItems": 2,
-      "maxItems": 2
-     }
-    }
-   },
-   "required": [
-    "entity_id",
-    "points"
-   ]
-  },
-  "floor": {
-   "type": "object",
-   "properties": {
-    "ha_floor_id": {
-     "type": "string"
-    },
-    "name": {
-     "type": "string"
-    },
-    "level": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    }
-   },
-   "required": [
-    "ha_floor_id",
-    "name",
-    "level"
-   ]
-  },
-  "area": {
-   "type": "object",
-   "properties": {
-    "ha_area_id": {
-     "type": "string"
-    },
-    "name": {
-     "type": "string"
-    },
-    "ha_floor_id": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    }
-   },
-   "required": [
-    "ha_area_id",
-    "name",
-    "ha_floor_id"
-   ]
-  },
-  "entity": {
-   "type": "object",
-   "properties": {
-    "uid": {
-     "type": "string"
-    },
-    "entity_id": {
-     "type": "string"
-    },
-    "name": {
-     "type": "string"
-    },
-    "device_class": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "ha_area_id": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "ha_device_id": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "members": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
-    }
-   },
-   "required": [
-    "uid",
-    "entity_id",
-    "name",
-    "device_class",
-    "ha_area_id",
-    "ha_device_id"
-   ]
-  },
-  "event": {
-   "type": "object",
-   "properties": {
-    "event_id": {
-     "type": "string"
-    },
-    "entity_id": {
-     "type": "string"
-    },
-    "kind": {
-     "type": "string"
-    },
-    "state": {
-     "type": "string"
-    },
-    "previous": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "ts": {
-     "type": "number"
-    },
-    "uid": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "event_id",
-    "entity_id",
-    "kind",
-    "state",
-    "previous",
-    "ts"
-   ]
-  },
-  "tunnel_in": {
-   "oneOf": [
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "link.challenge"
-      },
-      "nonce": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type",
-      "nonce"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "link.ok"
-      },
-      "home_id": {
-       "type": "string"
-      },
-      "tunnel_epoch": {
-       "type": "integer"
-      },
-      "next_token": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type",
-      "home_id",
-      "tunnel_epoch",
-      "next_token"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "trust.push"
-      },
-      "backend_key": {
-       "$ref": "#/$defs/envelope"
-      }
-     },
-     "required": [
-      "type",
-      "backend_key"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "policy.push"
-      },
-      "policy": {
-       "$ref": "#/$defs/envelope"
-      }
-     },
-     "required": [
-      "type",
-      "policy"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "revocations.push"
-      },
-      "revocations": {
-       "$ref": "#/$defs/envelope"
-      }
-     },
-     "required": [
-      "type",
-      "revocations"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "watch.set"
-      },
-      "watch": {
-       "$ref": "#/$defs/envelope"
-      }
-     },
-     "required": [
-      "type",
-      "watch"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "registry.applied"
-      },
-      "revision": {
-       "type": "integer"
-      }
-     },
-     "required": [
-      "type",
-      "revision"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "event.applied"
-      },
-      "event_ids": {
-       "type": "array",
-       "items": {
-        "type": "string"
-       }
-      }
-     },
-     "required": [
-      "type",
-      "event_ids"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "history.query"
-      },
-      "request_id": {
-       "type": "string"
-      },
-      "member_id": {
-       "type": "string"
-      },
-      "entity_ids": {
-       "type": "array",
-       "items": {
-        "type": "string"
-       },
-       "maxItems": 20
-      },
-      "start": {
-       "type": "integer"
-      },
-      "end": {
-       "type": "integer"
-      },
-      "max_points": {
-       "type": "integer"
-      }
-     },
-     "required": [
-      "type",
-      "request_id",
-      "member_id",
-      "entity_ids",
-      "start",
-      "end",
-      "max_points"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "health.ack"
-      },
-      "t": {},
-      "ack": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/envelope"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      }
-     },
-     "required": [
-      "type",
-      "t",
-      "ack"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "drain"
-      },
-      "within_ms": {
-       "type": "integer"
-      }
-     },
-     "required": [
-      "type",
-      "within_ms"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "error"
-      },
-      "code": {
-       "type": "string"
-      },
-      "request_id": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type",
-      "code"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "command.execute"
-      },
-      "command": {
-       "$ref": "#/$defs/envelope"
-      }
-     },
-     "required": [
-      "type",
-      "command"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "stepup.request"
-      },
-      "request_id": {
-       "type": "string"
-      },
-      "member_id": {
-       "type": "string"
-      },
-      "device_id": {
-       "type": "string"
-      },
-      "command_id": {
-       "type": "string"
-      },
-      "entity_id": {
-       "type": "string"
-      },
-      "action": {
-       "type": "string"
-      },
-      "params": {
-       "type": "object"
-      }
-     },
-     "required": [
-      "type",
-      "request_id",
-      "member_id",
-      "device_id",
-      "command_id",
-      "entity_id",
-      "action",
-      "params"
-     ]
-    }
-   ]
-  },
-  "tunnel_out": {
-   "oneOf": [
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "link.proof"
-      },
-      "link_id": {
-       "type": "string"
-      },
-      "nonce": {
-       "type": "string"
-      },
-      "sig": {
-       "type": "string"
-      },
-      "version": {
-       "type": "string"
-      },
-      "token": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      }
-     },
-     "required": [
-      "type",
-      "link_id",
-      "nonce",
-      "sig",
-      "version",
-      "token"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "link.token_stored"
-      },
-      "token_sha256": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type",
-      "token_sha256"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "health"
-      },
-      "t": {},
-      "nonce": {
-       "type": "string"
-      },
-      "remote_access": {
-       "type": "boolean"
-      }
-     },
-     "required": [
-      "type",
-      "t",
-      "nonce"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "policy.applied"
-      },
-      "policy_epoch": {
-       "type": "integer"
-      }
-     },
-     "required": [
-      "type",
-      "policy_epoch"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "registry.sync"
-      },
-      "revision": {
-       "type": "integer"
-      },
-      "floors": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/floor"
-       },
-       "maxItems": 50
-      },
-      "areas": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/area"
-       },
-       "maxItems": 200
-      },
-      "entities": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/entity"
-       },
-       "maxItems": 5000
-      }
-     },
-     "required": [
-      "type",
-      "revision",
-      "floors",
-      "areas",
-      "entities"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "state.batch"
-      },
-      "states": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/state"
-       }
-      }
-     },
-     "required": [
-      "type",
-      "states"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "event.batch"
-      },
-      "events": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/event"
-       }
-      }
-     },
-     "required": [
-      "type",
-      "events"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "history.result"
-      },
-      "request_id": {
-       "type": "string"
-      },
-      "series": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/series"
-       }
-      }
-     },
-     "required": [
-      "type",
-      "request_id",
-      "series"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "error"
-      },
-      "code": {
-       "type": "string"
-      },
-      "request_id": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type",
-      "code"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "command.result"
-      },
-      "command_id": {
-       "type": "string"
-      },
-      "ok": {
-       "type": "boolean"
-      },
-      "code": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      }
-     },
-     "required": [
-      "type",
-      "command_id",
-      "ok"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "stepup.challenge"
-      },
-      "request_id": {
-       "type": "string"
-      },
-      "challenge": {
-       "$ref": "#/$defs/envelope"
-      }
-     },
-     "required": [
-      "type",
-      "request_id",
-      "challenge"
-     ]
-    }
-   ]
-  },
-  "app_in": {
-   "oneOf": [
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "hello"
-      },
-      "home_id": {
-       "type": "string"
-      },
-      "member_id": {
-       "type": "string"
-      },
-      "tunnel_epoch": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      }
-     },
-     "required": [
-      "type",
-      "home_id",
-      "member_id",
-      "tunnel_epoch"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "snapshot"
-      },
-      "seq": {
-       "type": "integer"
-      },
-      "complete": {
-       "type": "boolean"
-      },
-      "states": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/state"
-       }
-      }
-     },
-     "required": [
-      "type",
-      "seq",
-      "complete",
-      "states"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "entities.changed"
-      },
-      "seq": {
-       "type": "integer"
-      },
-      "states": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/state"
-       }
-      }
-     },
-     "required": [
-      "type",
-      "seq",
-      "states"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "home.status"
-      },
-      "online": {
-       "type": "boolean"
-      },
-      "tunnel_epoch": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      },
-      "reason": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type",
-      "online",
-      "tunnel_epoch"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "acl.changed"
-      },
-      "policy_epoch": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      }
-     },
-     "required": [
-      "type",
-      "policy_epoch"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "sync.changed"
-      },
-      "floor_ids": {
-       "anyOf": [
-        {
-         "type": "array",
-         "items": {
+      "type": "object",
+      "properties": {
+        "entity_id": {
           "type": "string"
-         }
         },
-        {
-         "type": "null"
-        }
-       ]
-      }
-     },
-     "required": [
-      "type",
-      "floor_ids"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "event.logged"
-      },
-      "event": {
-       "$ref": "#/$defs/event"
-      }
-     },
-     "required": [
-      "type",
-      "event"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "history.result"
-      },
-      "request_id": {
-       "type": "string"
-      },
-      "series": {
-       "type": "array",
-       "items": {
-        "$ref": "#/$defs/series"
-       }
-      }
-     },
-     "required": [
-      "type",
-      "request_id",
-      "series"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "pong"
-      },
-      "t": {}
-     },
-     "required": [
-      "type",
-      "t"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "drain"
-      },
-      "within_ms": {
-       "type": "integer"
-      }
-     },
-     "required": [
-      "type",
-      "within_ms"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "error"
-      },
-      "code": {
-       "type": "string"
-      },
-      "request_id": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type",
-      "code"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "session.revoked"
-      }
-     },
-     "required": [
-      "type"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "command.updated"
-      },
-      "command_id": {
-       "type": "string"
-      },
-      "status": {
-       "type": "string"
-      },
-      "code": {
-       "anyOf": [
-        {
-         "type": "string"
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
-        {
-         "type": "null"
+        "attributes": {
+          "type": "object"
+        },
+        "ts": {
+          "type": "number"
         }
-       ]
-      }
-     },
-     "required": [
-      "type",
-      "command_id",
-      "status"
-     ]
+      },
+      "required": [
+        "entity_id",
+        "state",
+        "attributes",
+        "ts"
+      ]
     },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "stepup.challenge"
-      },
-      "request_id": {
-       "type": "string"
-      },
-      "challenge": {
-       "$ref": "#/$defs/envelope"
-      }
-     },
-     "required": [
-      "type",
-      "request_id",
-      "challenge"
-     ]
-    }
-   ]
-  },
-  "app_out": {
-   "oneOf": [
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "auth"
-      },
-      "ticket": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type",
-      "ticket"
-     ]
-    },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "subscribe"
-      },
-      "entities": {
-       "anyOf": [
-        {
-         "type": "array",
-         "items": {
+    "series": {
+      "type": "object",
+      "properties": {
+        "entity_id": {
           "type": "string"
-         }
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "required": [
+        "entity_id",
+        "points"
+      ]
+    },
+    "floor": {
+      "type": "object",
+      "properties": {
+        "ha_floor_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ha_floor_id",
+        "name",
+        "level"
+      ]
+    },
+    "area": {
+      "type": "object",
+      "properties": {
+        "ha_area_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "ha_floor_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ha_area_id",
+        "name",
+        "ha_floor_id"
+      ]
+    },
+    "entity": {
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string"
+        },
+        "entity_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "device_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ha_area_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ha_device_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "uid",
+        "entity_id",
+        "name",
+        "device_class",
+        "ha_area_id",
+        "ha_device_id"
+      ]
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "entity_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ts": {
+          "type": "number"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "high",
+            "critical"
+          ]
+        }
+      },
+      "required": [
+        "event_id",
+        "entity_id",
+        "kind",
+        "state",
+        "previous",
+        "ts"
+      ]
+    },
+    "tunnel_in": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "link.challenge"
+            },
+            "nonce": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "nonce"
+          ]
         },
         {
-         "type": "null"
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "link.ok"
+            },
+            "home_id": {
+              "type": "string"
+            },
+            "tunnel_epoch": {
+              "type": "integer"
+            },
+            "next_token": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "home_id",
+            "tunnel_epoch",
+            "next_token"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "trust.push"
+            },
+            "backend_key": {
+              "$ref": "#/$defs/envelope"
+            }
+          },
+          "required": [
+            "type",
+            "backend_key"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "policy.push"
+            },
+            "policy": {
+              "$ref": "#/$defs/envelope"
+            }
+          },
+          "required": [
+            "type",
+            "policy"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "revocations.push"
+            },
+            "revocations": {
+              "$ref": "#/$defs/envelope"
+            }
+          },
+          "required": [
+            "type",
+            "revocations"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "watch.set"
+            },
+            "watch": {
+              "$ref": "#/$defs/envelope"
+            }
+          },
+          "required": [
+            "type",
+            "watch"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "registry.applied"
+            },
+            "revision": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "revision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "event.applied"
+            },
+            "event_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "event_ids"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "history.query"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "member_id": {
+              "type": "string"
+            },
+            "entity_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "max_points": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "member_id",
+            "entity_ids",
+            "start",
+            "end",
+            "max_points"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "health.ack"
+            },
+            "t": {},
+            "ack": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/envelope"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "t",
+            "ack"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "drain"
+            },
+            "within_ms": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "within_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "error"
+            },
+            "code": {
+              "type": "string"
+            },
+            "request_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "code"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "command.execute"
+            },
+            "command": {
+              "$ref": "#/$defs/envelope"
+            }
+          },
+          "required": [
+            "type",
+            "command"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "stepup.request"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "member_id": {
+              "type": "string"
+            },
+            "device_id": {
+              "type": "string"
+            },
+            "command_id": {
+              "type": "string"
+            },
+            "entity_id": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "member_id",
+            "device_id",
+            "command_id",
+            "entity_id",
+            "action",
+            "params"
+          ]
         }
-       ]
-      }
-     },
-     "required": [
-      "type",
-      "entities"
-     ]
+      ]
     },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "resync"
-      }
-     },
-     "required": [
-      "type"
-     ]
+    "tunnel_out": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "link.proof"
+            },
+            "link_id": {
+              "type": "string"
+            },
+            "nonce": {
+              "type": "string"
+            },
+            "sig": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "link_id",
+            "nonce",
+            "sig",
+            "version",
+            "token"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "link.token_stored"
+            },
+            "token_sha256": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "token_sha256"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "health"
+            },
+            "t": {},
+            "nonce": {
+              "type": "string"
+            },
+            "remote_access": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "t",
+            "nonce"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "policy.applied"
+            },
+            "policy_epoch": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "policy_epoch"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "registry.sync"
+            },
+            "revision": {
+              "type": "integer"
+            },
+            "floors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/floor"
+              },
+              "maxItems": 50
+            },
+            "areas": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/area"
+              },
+              "maxItems": 200
+            },
+            "entities": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/entity"
+              },
+              "maxItems": 5000
+            }
+          },
+          "required": [
+            "type",
+            "revision",
+            "floors",
+            "areas",
+            "entities"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "state.batch"
+            },
+            "states": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/state"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "states"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "event.batch"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/event"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "events"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "history.result"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "series": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/series"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "series"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "error"
+            },
+            "code": {
+              "type": "string"
+            },
+            "request_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "code"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "command.result"
+            },
+            "command_id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "command_id",
+            "ok"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "stepup.challenge"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "challenge": {
+              "$ref": "#/$defs/envelope"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "challenge"
+          ]
+        }
+      ]
     },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "history.query"
-      },
-      "request_id": {
-       "type": "string"
-      },
-      "entity_ids": {
-       "type": "array",
-       "items": {
-        "type": "string"
-       },
-       "minItems": 1,
-       "maxItems": 20
-      },
-      "start": {
-       "type": "integer"
-      },
-      "end": {
-       "type": "integer"
-      }
-     },
-     "required": [
-      "type",
-      "request_id",
-      "entity_ids",
-      "start",
-      "end"
-     ]
+    "app_in": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "hello"
+            },
+            "home_id": {
+              "type": "string"
+            },
+            "member_id": {
+              "type": "string"
+            },
+            "tunnel_epoch": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "home_id",
+            "member_id",
+            "tunnel_epoch"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "snapshot"
+            },
+            "seq": {
+              "type": "integer"
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "states": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/state"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "seq",
+            "complete",
+            "states"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "entities.changed"
+            },
+            "seq": {
+              "type": "integer"
+            },
+            "states": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/state"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "seq",
+            "states"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "home.status"
+            },
+            "online": {
+              "type": "boolean"
+            },
+            "tunnel_epoch": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "online",
+            "tunnel_epoch"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "acl.changed"
+            },
+            "policy_epoch": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "policy_epoch"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "sync.changed"
+            },
+            "floor_ids": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "floor_ids"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "event.logged"
+            },
+            "event": {
+              "$ref": "#/$defs/event"
+            }
+          },
+          "required": [
+            "type",
+            "event"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "history.result"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "series": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/series"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "series"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "pong"
+            },
+            "t": {}
+          },
+          "required": [
+            "type",
+            "t"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "drain"
+            },
+            "within_ms": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "within_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "error"
+            },
+            "code": {
+              "type": "string"
+            },
+            "request_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "code"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "session.revoked"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "command.updated"
+            },
+            "command_id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "command_id",
+            "status"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "stepup.challenge"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "challenge": {
+              "$ref": "#/$defs/envelope"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "challenge"
+          ]
+        }
+      ]
     },
-    {
-     "type": "object",
-     "properties": {
-      "type": {
-       "const": "ping"
-      },
-      "t": {}
-     },
-     "required": [
-      "type",
-      "t"
-     ]
+    "app_out": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "auth"
+            },
+            "ticket": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "ticket"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "subscribe"
+            },
+            "entities": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "entities"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "resync"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "history.query"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "entity_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 20
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "entity_ids",
+            "start",
+            "end"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "ping"
+            },
+            "t": {}
+          },
+          "required": [
+            "type",
+            "t"
+          ]
+        }
+      ]
+    },
+    "alarm_state": {
+      "type": "string",
+      "enum": [
+        "disarmed",
+        "arming",
+        "armed_away",
+        "armed_home",
+        "armed_night",
+        "armed_vacation",
+        "armed_custom_bypass",
+        "pending",
+        "triggered",
+        "unavailable",
+        "unknown"
+      ]
+    },
+    "alarm_action": {
+      "type": "string",
+      "enum": [
+        "arm_away",
+        "arm_home",
+        "arm_night",
+        "disarm"
+      ]
+    },
+    "alarm_code_source": {
+      "type": "string",
+      "enum": [
+        "user",
+        "plugin"
+      ]
     }
-   ]
   }
- }
 }

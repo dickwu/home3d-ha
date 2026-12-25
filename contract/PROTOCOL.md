@@ -36,7 +36,7 @@ Related files: `PERMISSIONS.md` (rule evaluation), `openapi.yaml` (REST), `messa
 | `home3d.contact.v1` | envelope | backend | link_id, tunnel_epoch, nonce |
 | `home3d.command.v1` | envelope | backend | link_id, tunnel_epoch, command_id, member_id, device_id, entity_id, action, params, expires_at, approval? |
 | `home3d.lan-grant.v1` | envelope | backend | home_id, link_id, member_id, device_id, device_pubkey, kind, issued_at, expires_at |
-| `home3d.stepup.v1` | envelope | link_key (kid `link`) | home_id, link_id, home_name, member_id, device_id, command_id, entity_id, entity_name, area, state, action, params, nonce, expires_at |
+| `home3d.stepup.v1` | envelope | link_key (kid `link`) | home_id, link_id, home_name, member_id, device_id, command_id, entity_id, entity_name, area, floor, state, action, params, nonce, expires_at |
 
 **Backend key trust.** Two root keys (`root-online`, `root-offline`) sign the backend signing key. The plugin ships the root
 public keys in `trust_roots.json` and accepts a backend key only with a valid `home3d.backend-key.v1` certificate, inside its
@@ -52,6 +52,21 @@ Errors are `{"message": code}` with the HTTP status. Login is per device: each i
 2. `POST /v1/auth/email/verify {challenge_id, code, sig, device: {name, platform, device_pubkey, approval_pubkey}}` →
    `200 {access_token, expires_at, user, device}`. `sig` = `home3d.device-register.v1`. Wrong code: `422 bad_code`. Used up, expired or
    unknown: `410 expired`.
+   Social sign-in uses the same device registration signature (`challenge_id` = client raw `nonce`, whose base64url SHA-256 is
+   embedded in the OIDC token's `nonce` claim):
+   - `POST /v1/auth/apple {identity_token, nonce, sig, device}` (verified against Apple JWKS, `aud = ca.lifefarmer.home3d`).
+   - `POST /v1/auth/google {id_token, nonce, sig, device}` (verified against Google JWKS, `aud ∈ HOME3D_GOOGLE_CLIENT_IDS`, `email_verified = true`).
+   A verified non-private-relay email from Google or Apple automatically links to an existing account with that verified email
+   (emitting `identity.linked` audit events in the user's homes); unverified emails and Apple private-relay addresses never link by
+   email and instead key strictly on `(provider, sub)`. New devices signing in via Google or Apple follow the same confirmation and
+   72-hour pending rules as email OTP. Linked methods are listed by `GET /v1/me/identities`, added while signed in by `POST /v1/me/identities/{provider}`
+   (`provider` in `apple`, `google`, `email`; confirmed device + approval signature required; same JWKS/nonce/aud or email OTP
+   verification as sign-in; returns `409 identity_in_use` if already owned by another account, idempotent `200` if already linked
+   to this account, and emits `identity.linked` with `method: "manual"`; an account has at most one email sign-in
+   identity, so linking an email while the account already has a different email identity returns
+   `409 email_already_linked`), and unlinked by
+   `DELETE /v1/me/identities/{identity_id}` (confirmed device + approval signature required; returns `409 last_identity` if it is
+   the account's last remaining sign-in method, and emits `identity.unlinked` audit events).
 3. `device.status`: `active`, or `pending` when the account already belongs to a home. A pending device sees no homes: every route
    except `/me`, `/me/devices` (own row only) and `/auth/*` returns `403 device_pending`. It becomes active when an active
    device approves it, or once `pending_until` (72 hours after signing in) has passed.
@@ -61,7 +76,7 @@ Errors are `{"message": code}` with the HTTP status. Login is per device: each i
    |---|---|---|
    | `first_device` | The account had no other device and no home | yes |
    | `approved` | Another device of the account approved it | yes |
-   | `strong_login` | Signed in with Apple or a passkey | yes |
+   | `strong_login` | Signed in with a passkey | yes |
    | `legacy` | From before this was recorded, and it hadn't waited | yes |
    | `wait` | Nobody approved it: still waiting, or the 72 hours went by | no |
    | `no_home` | The account had other devices, but no home to protect | no |
@@ -186,11 +201,11 @@ with the change `link.unfreeze` **[signed]**; the next login is then accepted wh
   device_class, ha_area_id, ha_device_id, members?}]}`. `uid` is the entity registry ID and survives a rename. `ha_area_id` is the **effective** area
   (`async_get_effective_area_id`). `members` lists the entity IDs of a group and is absent otherwise. Sent after every login and at most 1 s after a change in the
   entity, device, area or floor registry. `revision` increases by one per change. Not acknowledged within 10 s → sent again (the full, current registry).
-- Only entities in the registry (with a `unique_id`) are sent, in the domains `light switch input_boolean climate cover lock sensor binary_sensor`.
+- Only entities in the registry (with a `unique_id`) are sent, in the domains `light switch input_boolean climate cover lock alarm_control_panel sensor binary_sensor`.
   `camera person device_tracker` only when the plugin option is on (default off). ≤ 5,000 entities, 200 areas, 50 floors.
 - **watch.set** lives 90 s and is renewed every 30 s. `resend: true` = send current values of all watched entities; false = only of newly watched
   ones. States leave the home only for watched entities.
-- **event.batch** `{events: [{event_id, entity_id, uid, kind, state, previous, ts}]}` is always sent, watched or not: `lock` state changes,
+- **event.batch** `{events: [{event_id, entity_id, uid, kind, state, previous, ts, severity?}]}` is always sent, watched or not: `alarm_control_panel` state changes (`triggered` = `critical`, `pending` = `high`, others = `normal`), `lock` state changes,
   `cover` with device_class garage/gate/door, `binary_sensor` with device_class door/garage_door/opening/lock/motion/occupancy/smoke/gas/
   moisture/problem. `kind` is the domain. The plugin keeps unacknowledged events (≤ 500, oldest dropped) and sends them again after a login.
 - **history.result** `{request_id, series: [{entity_id, points: [[ts, state], …]}]}`, ≤ `max_points` per series, ascending. The plugin answers only for
@@ -233,12 +248,18 @@ ha_floor_id?, exception?}}}}}`.
 
 `bad_request` `bad_code` `bad_signature` `bad_key` `approval_required` `not_approver` `expired` `replayed` `revoked` `device_pending` `device_unconfirmed` `not_found` `not_member` `not_visible`
 `forbidden` `not_allowed` `wrong_home` `wrong_link` `link_frozen` `already_linked` `already_member` `owns_homes` `version_conflict` `stale_epoch` `stale_policy` `floor_in_use`
-`last_floor` `name_taken` `floor_unconfirmed` `offline` `unavailable` `rate_limited`; Phase 2: `state_changed` `offline_limit` `ha_error` `unknown_result`
+`last_floor` `name_taken` `floor_unconfirmed` `offline` `unavailable` `rate_limited` `email_already_linked`; Phase 2: `state_changed` `offline_limit` `ha_error` `unknown_result`
 
 ## 9. Commands and LAN (Phase 2)
 
+Wire member category (`kind` in `home3d.policy.v1` and `home3d.lan-grant.v1`): `resident` (owner, admin, adult, child, tenant), `panel`, or `guest`. REST `home_memberships.kind` remains `person` or `panel`. Only `resident` and `panel` receive the §5.5 offline expired-grant grace.
+
 The code for commands, step-up approval and the LAN server is in the plugin and gateway, tested, and switched off. The rules are those of
 Phase 0 (`phase0/contract/PROTOCOL.md` sections 4–6 and 10), including the offline grace for residents and wall panels.
+
+**Alarm control panels.** Actions: `arm_away`, `arm_home`, `arm_night`, `disarm` (optional param `code`). `disarm` and changing arm mode when the current state is not `disarmed` are hard-coded `control_sensitive` in the plugin. The optional `code` parameter is transient: never persisted by the app, backend (`commands.params` stores `[redacted]`) or plugin, never logged or audited, never included in `stepup.request` / `stepup.challenge`, and omitted from `params` when signing/verifying `home3d.approval.v1`.
+
+- **Plugin-stored PIN (`code_source`)**: every `alarm_control_panel` state carries non-secret `attributes.code_source` ∈ `"user"` (default, transient pass-through) | `"plugin"` (owner stored a dedicated PIN locally in HA plugin config). No PIN value ever crosses the wire. When `code_source` is `"plugin"`, disarm/mode-change still requires Face ID + `home3d.approval.v1` approval; the app omits `code` and the plugin injects its stored PIN only when calling HA. Enabling/disabling is owner-only and emits an audited `alarm.code_source_changed` entry.
 
 ## 10. Model uploads
 

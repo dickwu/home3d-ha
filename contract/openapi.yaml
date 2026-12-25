@@ -78,6 +78,20 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Login'}}}}
         '401': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+  /v1/auth/google:
+    post:
+      tags: [auth]
+      summary: "Sign in with Google using an OIDC ID token. 404 while HOME3D_GOOGLE_CLIENT_IDS is empty"
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/GoogleLogin'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Login'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
   /v1/auth/passkey/options:
     post:
       tags: [auth]
@@ -153,8 +167,39 @@ paths:
       tags: [me]
       summary: "Ways to sign in to this account"
       responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Identities'}}}}
         '401': {$ref: '#/components/responses/Error'}
+  /v1/me/identities/{provider}:
+    parameters:
+      - {name: provider, in: path, required: true, schema: {type: string, enum: [apple, google, email]}}
+    post:
+      tags: [me]
+      summary: "Link a new sign-in method to this account. Takes a confirmed device (403 device_unconfirmed); returns 409 identity_in_use if owned by another account, or idempotent 200 if already linked here. An account has at most one email sign-in identity: linking an email while the account already has a different email identity returns 409 email_already_linked. [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LinkIdentity'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Identity'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/me/identities/{identity_id}:
+    parameters:
+      - {name: identity_id, in: path, required: true, schema: {type: string}}
+    delete:
+      tags: [me]
+      summary: "Unlink a sign-in method from this account. Takes a confirmed device (403 device_unconfirmed) and refuses to remove the last method (409 last_identity). [signed]"
+      parameters:
+        - {$ref: '#/components/parameters/Approval'}
+      responses:
+        '204': {description: Done}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /v1/me/devices:
     get:
       tags: [me]
@@ -427,6 +472,19 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/link/replace:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [plugin]
+      summary: "Replace an already paired plugin (reinstall). Owner on confirmed approver device, Face ID signed"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PairClaim'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/link:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
@@ -436,6 +494,17 @@ paths:
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/LinkStatus'}}}}
         '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/recovery/confirm:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [homes]
+      summary: "Confirm backup restore and exit recovery mode (owner/admin, signed)"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [recovery_mode], properties: {recovery_mode: {type: boolean}}}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/realtime-ticket:
     parameters:
@@ -629,6 +698,224 @@ paths:
         '206': {description: Part of the file}
         '401': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/uploads/{upload_id}/renew:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: upload_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [files]
+      summary: "Renew the 24-hour transfer token for an open upload"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/storage:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [files]
+      summary: "Storage provider, owner quota, per-floor and per-member usage"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StorageSummary'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/models:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [library]
+      summary: "List visible 3D models"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/models/{model_id}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: model_id, in: path, required: true, schema: {type: string}}
+    patch:
+      tags: [library]
+      summary: "Rename, change visibility, confirm floor, move floor, or set primary"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ModelPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [library]
+      summary: "Delete a model and unreferenced blobs"
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/models/{model_id}/revisions:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: model_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [library]
+      summary: "List all revisions of a model"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/models/{model_id}/revisions/{revision_id}/activate:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: model_id, in: path, required: true, schema: {type: string}}
+      - {name: revision_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [library]
+      summary: "Switch the active revision of a model (rollback or promote)"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/revisions/{revision_id}/transform:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: revision_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [floors]
+      summary: "Get floor stacking transform for a revision"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FloorTransform'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    put:
+      tags: [floors]
+      summary: "Save floor stacking transform with optimistic version check"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FloorTransformInput'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FloorTransform'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/revisions/{revision_id}/outline:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: revision_id, in: path, required: true, schema: {type: string}}
+    put:
+      tags: [library]
+      summary: "Save floor boundary outline (up to 256 [x,z] points) for a revision"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/pins:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [library]
+      summary: "List visible fixed anchor points (pins)"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+    post:
+      tags: [library]
+      summary: "Place a fixed anchor point mapping an HA entity onto a model"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PinCreate'}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/pins/{pin_id}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: pin_id, in: path, required: true, schema: {type: string}}
+    patch:
+      tags: [library]
+      summary: "Move an existing pin with optimistic lock"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PinPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [library]
+      summary: "Delete a pin"
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/drafts:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [library]
+      summary: "List the caller's private scan drafts"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+    post:
+      tags: [library]
+      summary: "Create a private scan draft"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/drafts/{draft_id}:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: draft_id, in: path, required: true, schema: {type: string}}
+    delete:
+      tags: [library]
+      summary: "Delete a private scan draft"
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/models/{model_id}/rescan:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: model_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [library]
+      summary: "Rescan a single floor and atomically migrate pins and floor transform"
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/models/{model_id}/revisions/{revision_id}/rollback:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: model_id, in: path, required: true, schema: {type: string}}
+      - {name: revision_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [library]
+      summary: "Roll back a rescanned revision and apply inverse migration to pins"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/drafts/{draft_id}/publish:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: draft_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [library]
+      summary: "Publish a scan draft as a model revision on the same floor"
+      requestBody: {required: false, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
 components:
   securitySchemes: {bearer: {type: http, scheme: bearer}}
   parameters:
@@ -639,14 +926,40 @@ components:
     Error: {type: object, required: [message], properties: {message: {type: string}}}
     Any: {type: object}
     Meta: {type: object, required: [protocol, min_app_version, features], properties: {protocol: {type: integer}, min_app_version: {type: string}, features: {type: object, additionalProperties: {type: boolean}}}}
-    EmailStart: {type: object, required: [email], properties: {email: {type: string, maxLength: 254}, locale: {type: string}}}
+    EmailStart: {type: object, required: [email], properties: {email: {type: string, maxLength: 254}, locale: {type: string, description: "Preferred BCP-47 locale (e.g. zh-Hans, zh-Hant, en-CA). Falls back to Accept-Language. zh* selects Chinese emails; all others select English."}}}
     EmailChallenge: {type: object, required: [challenge_id, expires_in, resend_in], properties: {challenge_id: {type: string}, expires_in: {type: integer}, resend_in: {type: integer}}}
     NewDevice:
       type: object
       required: [name, platform, device_pubkey, approval_pubkey]
       properties: {name: {type: string}, platform: {type: string, enum: [ios, ipados]}, device_pubkey: {type: string}, approval_pubkey: {type: string}}
     EmailVerify: {type: object, required: [challenge_id, code, sig, device], properties: {challenge_id: {type: string}, code: {type: string, pattern: '^[0-9]{6}$'}, sig: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}}}
-    AppleLogin: {type: object, required: [identity_token, nonce, sig, device], properties: {identity_token: {type: string}, nonce: {type: string}, sig: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}}}
+    AppleLogin: {type: object, required: [identity_token, nonce, sig, device], properties: {identity_token: {type: string}, nonce: {type: string}, sig: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}, locale: {type: string}}}
+    GoogleLogin: {type: object, required: [id_token, nonce, sig, device], properties: {id_token: {type: string}, nonce: {type: string}, sig: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}, locale: {type: string}}}
+    Identity:
+      type: object
+      required: [identity_id, provider, email_verified, linked_at, created_at]
+      properties:
+        identity_id: {type: string}
+        provider: {type: string, enum: [email, apple, google]}
+        email: {type: [string, 'null']}
+        email_verified: {type: boolean}
+        linked_at: {type: integer}
+        created_at: {type: integer}
+    Identities:
+      type: object
+      required: [identities, passkeys]
+      properties:
+        identities: {type: array, items: {$ref: '#/components/schemas/Identity'}}
+        passkeys: {type: integer}
+    LinkIdentity:
+      type: object
+      description: "Provider-specific proof: {identity_token, nonce} for apple, {id_token, nonce} for google, {challenge_id, code} for email."
+      properties:
+        identity_token: {type: string}
+        id_token: {type: string}
+        nonce: {type: string}
+        challenge_id: {type: string}
+        code: {type: string, pattern: '^[0-9]{6}$'}
     PasskeyLogin: {type: object, required: [challenge_id, credential, sig, device], properties: {challenge_id: {type: string}, credential: {type: object}, sig: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}}}
     PasskeyRegistration: {type: object, required: [challenge_id, credential], properties: {challenge_id: {type: string}, credential: {type: object}}}
     DeviceRef: {type: object, required: [device_id], properties: {device_id: {type: string}}}
@@ -712,7 +1025,7 @@ components:
     PairingLookup: {type: object, required: [code_hash], properties: {code_hash: {type: string}}}
     PairingFound: {type: object, required: [session_id, link_id, link_pubkey, spki_sha256, plugin_mac], properties: {session_id: {type: string}, link_id: {type: string}, link_pubkey: {type: string}, spki_sha256: {type: string}, plugin_mac: {type: string}}}
     PairClaim: {type: object, required: [session_id, member_id, device_id, device_pubkey, approval_pubkey, sig, app_mac], properties: {session_id: {type: string}, member_id: {type: string}, device_id: {type: string}, device_pubkey: {type: string}, approval_pubkey: {type: string}, sig: {type: string}, app_mac: {type: string}}}
-    LinkStatus: {type: object, required: [status, online], properties: {status: {type: string, enum: [none, pending, linked, frozen]}, online: {type: boolean}, plugin_version: {type: [string, 'null']}, linked_at: {type: [integer, 'null']}, frozen_at: {type: [integer, 'null']}}}
+    LinkStatus: {type: object, required: [status, online], properties: {status: {type: string, enum: [none, pending, linked, frozen]}, online: {type: boolean}, link_id: {type: [string, 'null']}, link_pubkey: {type: [string, 'null']}, spki_sha256: {type: [string, 'null']}, plugin_version: {type: [string, 'null']}, linked_at: {type: [integer, 'null']}, frozen_at: {type: [integer, 'null']}}}
     Ticket: {type: object, required: [ticket, url], properties: {ticket: {type: string}, url: {type: string}}}
     Floor:
       type: object
@@ -729,11 +1042,20 @@ components:
         level_index: {type: integer, description: 'Counted from the main floor, never 0. The floor at that level and those beyond it move one further out. A level that would leave a gap: 422'}
         position: {type: string, enum: [top, bottom]}
         ceiling_height_m: {type: [number, 'null']}
-        basement_exposure: {type: [string, 'null'], enum: [full_underground, lookout, walkout, null], description: Only below the main floor}
-    FloorPatch: {type: object, properties: {name: {type: string, minLength: 1, maxLength: 40}, elevation_m: {type: number}, ceiling_height_m: {type: [number, 'null']}, basement_exposure: {type: [string, 'null'], enum: [full_underground, lookout, walkout, null]}}}
+        basement_exposure: {type: [string, 'null'], enum: [full_underground, semi_underground, walkout_exposed, null], description: Only below the main floor}
+        grade_offset_m: {type: [number, 'null']}
+        exposed_sides: {type: [array, 'null'], items: {type: string, enum: [front, right, back, left]}}
+        lookout_sides: {type: [array, 'null'], items: {type: string, enum: [front, right, back, left]}}
+    FloorPatch: {type: object, properties: {name: {type: string, minLength: 1, maxLength: 40}, elevation_m: {type: number}, ceiling_height_m: {type: [number, 'null']}, basement_exposure: {type: [string, 'null'], enum: [full_underground, semi_underground, walkout_exposed, null]}, grade_offset_m: {type: [number, 'null']}, exposed_sides: {type: [array, 'null'], items: {type: string, enum: [front, right, back, left]}}, lookout_sides: {type: [array, 'null'], items: {type: string, enum: [front, right, back, left]}}}}
     FloorOrder: {type: object, required: [main_floor_id, floor_ids], properties: {main_floor_id: {type: string}, floor_ids: {type: array, items: {type: string}, description: Every level floor of the home, top first}}}
     Sync: {type: object, required: [cursor], description: See fixtures/sync.json, properties: {cursor: {type: string}, unchanged: {type: boolean}}}
     Events: {type: object, required: [events], properties: {events: {type: array, items: {type: object, required: [event_id, entity_id, kind, state, ts]}}, next_before: {type: [number, 'null']}}}
     Prefs: {type: object, description: Free-form JSON object up to 16 KiB}
-    UploadCreate: {type: object, required: [floor_id, model_name, size, sha256, chunk_size], properties: {floor_id: {type: string}, model_id: {type: string, description: Add a revision to this model instead of making a new one}, model_name: {type: string}, visibility: {type: string, enum: [private, home]}, size: {type: integer}, sha256: {type: string}, chunk_size: {type: integer}}}
-    Upload: {type: object, required: [upload_id, state], properties: {upload_id: {type: string}, state: {type: string, enum: [receiving, verifying, ready, failed]}, received: {type: array, items: {type: integer}}, model_id: {type: string}, revision_id: {type: string}, error: {type: [string, 'null']}}}
+    UploadCreate: {type: object, required: [floor_id, model_name, size, sha256], properties: {floor_id: {type: string}, model_id: {type: string, description: Add a revision to this model instead of making a new one}, model_name: {type: string}, visibility: {type: string, enum: [private, home]}, purpose: {type: string, enum: [model_revision, scan_draft]}, role: {type: string, enum: [original, display, overview, preview, outline]}, draft_id: {type: string}, size: {type: integer}, sha256: {type: string}, chunk_size: {type: integer}}}
+    Upload: {type: object, required: [upload_id, state], properties: {upload_id: {type: string}, state: {type: string, enum: [receiving, verifying, ready, failed]}, received: {type: array, items: {type: integer}}, chunk_size: {type: integer}, parts: {type: integer}, purpose: {type: string}, role: {type: string}, model_id: {type: string}, revision_id: {type: string}, draft_id: {type: [string, 'null']}, transfer_token: {type: [string, 'null']}, transfer_token_expires_at: {type: [integer, 'null']}, error: {type: [string, 'null']}}}
+    StorageSummary: {type: object, required: [storage_provider, migration_state, quota_bytes, used_bytes, reserved_bytes, floors], properties: {storage_provider: {type: string}, migration_state: {type: string}, quota_bytes: {type: integer}, used_bytes: {type: integer}, reserved_bytes: {type: integer}, floors: {type: array, items: {type: object}}, members: {type: [array, 'null'], items: {type: object}}}}
+    ModelPatch: {type: object, properties: {name: {type: string, minLength: 1, maxLength: 60}, visibility: {type: string, enum: [private, home]}, floor_confirmed: {type: boolean}, floor_id: {type: string}, set_primary: {type: boolean}}}
+    FloorTransform: {type: object, required: [revision_id, floor_id, offset_x_m, floor_y_m, offset_z_m, yaw_deg, confirmed, source, version], properties: {revision_id: {type: string}, floor_id: {type: string}, offset_x_m: {type: number}, floor_y_m: {type: number}, offset_z_m: {type: number}, yaw_deg: {type: number}, confirmed: {type: boolean}, source: {type: string, enum: [auto, manual, rescan]}, residual_m: {type: [number, 'null']}, ref_points: {type: [array, 'null'], items: {type: object}}, version: {type: integer}}}
+    FloorTransformInput: {type: object, required: [offset_x_m, floor_y_m, offset_z_m, yaw_deg], properties: {offset_x_m: {type: number}, floor_y_m: {type: number}, offset_z_m: {type: number}, yaw_deg: {type: number}, confirmed: {type: boolean}, source: {type: string, enum: [auto, manual, rescan]}, residual_m: {type: [number, 'null']}, ref_points: {type: [array, 'null'], items: {type: object}}}}
+    PinCreate: {type: object, required: [model_id, revision_id, floor_id, entity_id, position, normal], properties: {model_id: {type: string}, revision_id: {type: string}, floor_id: {type: string}, entity_id: {type: string}, position: {type: array, items: {type: number}, minItems: 3, maxItems: 3}, normal: {type: array, items: {type: number}, minItems: 3, maxItems: 3}}}
+    PinPatch: {type: object, properties: {position: {type: array, items: {type: number}, minItems: 3, maxItems: 3}, normal: {type: array, items: {type: number}, minItems: 3, maxItems: 3}}}

@@ -1,0 +1,78 @@
+{
+  "version": "home3d.phase3-viewer.v1",
+  "description": "Deterministic test vectors for §7.8 floor stacking transforms and §7.9 basement grade presets.",
+  "floor_transforms": [
+    {
+      "name": "identity_main_floor",
+      "transform": { "offset_x_m": 0.0, "floor_y_m": 0.0, "offset_z_m": 0.0, "yaw_deg": 0.0 },
+      "elevation_m": 0.0,
+      "model_point": [2.5, 1.2, -3.0],
+      "expected_world_point": [2.5, 1.2, -3.0]
+    },
+    {
+      "name": "rotate_90_deg_and_translate_second_floor",
+      "transform": { "offset_x_m": 1.5, "floor_y_m": 0.1, "offset_z_m": -2.0, "yaw_deg": 90.0 },
+      "elevation_m": 3.0,
+      "model_point": [2.0, 1.0, 0.0],
+      "expected_world_point": [1.5, 3.9, -4.0]
+    },
+    {
+      "name": "basement_with_negative_elevation_and_180_yaw",
+      "transform": { "offset_x_m": -0.5, "floor_y_m": -0.2, "offset_z_m": 0.5, "yaw_deg": 180.0 },
+      "elevation_m": -2.7,
+      "model_point": [1.0, 0.8, 3.0],
+      "expected_world_point": [-1.5, -1.7, -2.5]
+    }
+  ],
+  "two_point_alignment": [
+    {
+      "name": "pure_translation_and_90_ccw",
+      "source_points_xz": [[0.0, 0.0], [4.0, 0.0]],
+      "target_points_xz": [[1.0, 2.0], [1.0, -2.0]],
+      "expected_yaw_deg": 90.0,
+      "expected_offset_x_m": 1.0,
+      "expected_offset_z_m": 2.0,
+      "max_residual_m": 0.001
+    }
+  ],
+  "basement_presets": [
+    {
+      "name": "full_underground_default",
+      "preset": "full_underground",
+      "ceiling_height_m": 2.4,
+      "grade_offset_m": 2.4,
+      "exposed_sides": [],
+      "bounds_xz": { "min_x": -5.0, "max_x": 5.0, "min_z": -4.0, "max_z": 4.0 },
+      "samples": [
+        { "side": "front", "x": 0.0, "z": 4.0, "expected_grade_y": 2.4 },
+        { "side": "back", "x": 0.0, "z": -4.0, "expected_grade_y": 2.4 }
+      ]
+    },
+    {
+      "name": "semi_underground_half_wall",
+      "preset": "semi_underground",
+      "ceiling_height_m": 2.4,
+      "grade_offset_m": 1.2,
+      "exposed_sides": [],
+      "lookout_sides": ["back", "left"],
+      "bounds_xz": { "min_x": -5.0, "max_x": 5.0, "min_z": -4.0, "max_z": 4.0 },
+      "samples": [
+        { "side": "front", "x": 0.0, "z": 4.0, "expected_grade_y": 1.2 },
+        { "side": "back", "x": 0.0, "z": -4.0, "expected_grade_y": 1.2 }
+      ]
+    },
+    {
+      "name": "walkout_back_exposed_slope",
+      "preset": "walkout_exposed",
+      "ceiling_height_m": 2.4,
+      "grade_offset_m": 2.4,
+      "exposed_sides": ["back"],
+      "bounds_xz": { "min_x": -5.0, "max_x": 5.0, "min_z": -4.0, "max_z": 4.0 },
+      "samples": [
+        { "side": "back", "x": 0.0, "z": -4.0, "expected_grade_y": 0.0 },
+        { "side": "middle", "x": 0.0, "z": 0.0, "expected_grade_y": 1.2 },
+        { "side": "front", "x": 0.0, "z": 4.0, "expected_grade_y": 2.4 }
+      ]
+    }
+  ]
+}
