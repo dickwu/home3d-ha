@@ -6,13 +6,15 @@
     "recorder",
     "zeroconf"
   ],
-  "codeowners": [],
+  "codeowners": [
+    "@dickwu"
+  ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://example.invalid/home3d",
+  "documentation": "https://github.com/dickwu/home3d-ha",
   "integration_type": "hub",
   "iot_class": "cloud_push",
-  "issue_tracker": "https://example.invalid/home3d/issues",
+  "issue_tracker": "https://github.com/dickwu/home3d-ha/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.1.0"

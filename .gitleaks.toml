@@ -1,0 +1,10 @@
+title = "home3d-ha gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow Python cryptography Ed25519 type names"
+regexes = [
+  '''ed25519.Ed25519PrivateKey''',
+]

@@ -7,7 +7,7 @@ It needs Home Assistant 2026.11 or newer.
 
 ## Install
 
-1. In HACS, add this repository as a custom repository of type "Integration" and install **Home3D**.
+1. In HACS, add `https://github.com/dickwu/home3d-ha` as a custom repository of type **Integration** and install **Home3D**.
    Or copy `custom_components/home3d` into the `custom_components` folder of your Home Assistant configuration.
 2. Restart Home Assistant.
 3. Go to **Settings > Devices & services > Add integration** and choose **Home3D**.
@@ -59,3 +59,13 @@ tools/live_check.sh                              # macOS: a real Home Assistant,
 `tools/live_ha.sh` and `tools/ha_admin.py --help` start and drive that Home Assistant by hand.
 
 License: Apache-2.0
+
+## Contract sync
+
+`contract/` is a read-only snapshot synced from `wu/home3d-backend`.
+To refresh after contract changes:
+
+```sh
+tools/sync_contract.sh /path/to/home3d-backend
+tools/sync_contract.sh --check
+```
