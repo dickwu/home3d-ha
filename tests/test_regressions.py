@@ -65,7 +65,7 @@ async def test_large_home_is_split_into_frames(hass, start, caplog) -> None:
     table = {
         f"sensor.big_{n}": {"level": "view", "attrs": ["text"]} for n in range(MAX_MIRRORED_ENTITIES)
     }
-    rig = await start(policy_members=members(mem_owner=member("owner", "person", table)))
+    rig = await start(policy_members=members(mem_owner=member("owner", "resident", table)))
     await rig.backend.wait("registry.sync")
     registry = er.async_get(hass)
     for number in range(MAX_MIRRORED_ENTITIES + 200):
