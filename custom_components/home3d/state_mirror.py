@@ -86,15 +86,15 @@ class EntityInfo:
     device_area_id: str | None = None
     labels: tuple[str, ...] = ()
 
-    def row(self) -> dict[str, Any]:
+    def row(self, *, grouping: bool = True) -> dict[str, Any]:
         row: dict[str, Any] = {
             "uid": self.uid, "entity_id": self.entity_id, "name": self.name,
             "device_class": self.device_class, "ha_area_id": self.area_id,
             "ha_device_id": self.device_id,
         }
-        if self.device_area_id and self.device_area_id != self.area_id:
+        if grouping and self.device_area_id and self.device_area_id != self.area_id:
             row["ha_device_area_id"] = self.device_area_id
-        if self.labels:
+        if grouping and self.labels:
             row["labels"] = list(self.labels)
         if self.members is not None:
             row["members"] = list(self.members)

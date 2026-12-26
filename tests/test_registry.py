@@ -13,6 +13,7 @@ from homeassistant.helpers import (
     floor_registry as fr,
     label_registry as lr,
 )
+from homeassistant.helpers.json import json_dumps
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.home3d.const import MAX_AREAS, MAX_FLOORS
@@ -129,6 +130,15 @@ async def test_device_and_entity_label_names_follow_registry_changes(hass, rig) 
     labels.async_delete(main.label_id)
     labels.async_delete(night.label_id)
     assert "labels" not in entity(await changed(rig), "light.kitchen")
+
+
+async def test_labels_do_not_displace_devices_when_registry_is_full(hass, rig, monkeypatch) -> None:
+    before = rig.last["entities"]
+    budget = len(json_dumps(rig.last).encode()) + 150
+    monkeypatch.setattr("custom_components.home3d.tunnel.REGISTRY_BYTES", budget)
+    label = lr.async_get(hass).async_create("夜" * 180)
+    er.async_get(hass).async_update_entity("light.kitchen", labels={label.label_id})
+    assert (await changed(rig))["entities"] == before
 
 
 async def test_rename_keeps_the_uid(hass, rig) -> None:

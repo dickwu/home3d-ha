@@ -317,7 +317,13 @@ class TunnelClient:
              "areas": [area.row() for area in registry.areas], "entities": []}
         ).removesuffix("]}")
         rows = [json_dumps(entity.row()) for entity in registry.entities]
-        fitting = next(split_rows(rows, REGISTRY_BYTES - len(frame.encode())), [])
+        budget = REGISTRY_BYTES - len(frame.encode())
+        fitting = next(split_rows(rows, budget), [])
+        # Registry sync replaces the previous catalog. Never evict devices for optional hints.
+        if len(fitting) < len(rows) and any(e.labels or e.device_area_id for e in registry.entities):
+            _LOGGER.warning("Registry too large, omitting optional grouping metadata")
+            rows = [json_dumps(entity.row(grouping=False)) for entity in registry.entities]
+            fitting = next(split_rows(rows, budget), [])
         if len(fitting) < len(rows):
             _LOGGER.warning(
                 "Entity list is too big: %s of %s entities left out",
