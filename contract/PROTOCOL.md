@@ -198,9 +198,12 @@ with the change `link.unfreeze` **[signed]**; the next login is then accepted wh
   The tunnel stays up. The backend forgets all states and tells apps `home.status {online: false, reason: "remote_access_off"}`. Left out = on.
 - The backend reads at most 50 frames a second from a plugin, 500 at once, and counts every 16 KB of a frame as one more. Faster senders wait.
 - **registry.sync** `{revision, floors: [{ha_floor_id, name, level}], areas: [{ha_area_id, name, ha_floor_id}], entities: [{uid, entity_id, name,
-  device_class, ha_area_id, ha_device_id, members?}]}`. `uid` is the entity registry ID and survives a rename. `ha_area_id` is the **effective** area
-  (`async_get_effective_area_id`). `members` lists the entity IDs of a group and is absent otherwise. Sent after every login and at most 1 s after a change in the
-  entity, device, area or floor registry. `revision` increases by one per change. Not acknowledged within 10 s → sent again (the full, current registry).
+  device_class, ha_area_id, ha_device_id, ha_device_area_id?, labels?, members?}]}`. `uid` is the entity registry ID and survives a rename. `ha_area_id` is the **effective** area
+  (`async_get_effective_area_id`) for permissions. Optional `ha_device_area_id` is the device's area for grouping when it differs.
+  Optional `labels` lists up to 32 distinct entity and device label names (200 characters each). Missing fields clear previous values.
+  App sync entities expose `device_area_id` only for areas already visible to the member. Shared entities omit both grouping fields.
+  `members` lists the entity IDs of a group and is absent otherwise. Sent after every login and at most 1 s after a change in the
+  entity, device, area, floor or label registry. `revision` increases by one per change. Not acknowledged within 10 s → sent again (the full, current registry).
 - Only entities in the registry (with a `unique_id`) are sent, in the domains `light switch input_boolean climate cover lock alarm_control_panel sensor binary_sensor`.
   `camera person device_tracker` only when the plugin option is on (default off). ≤ 5,000 entities, 200 areas, 50 floors.
 - **watch.set** lives 90 s and is renewed every 30 s. `resend: true` = send current values of all watched entities; false = only of newly watched
