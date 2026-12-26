@@ -46,6 +46,14 @@ front-door lock doesn't expose the models on that floor. The `whole_house` floor
 A model is visible when its floor is visible and its `model` rule allows it (default `view`; `none` hides it). A model that may show more than its floor,
 because it was made or begun while the home had one, is visible only with `*` until an admin has confirmed it.
 
+## Floor layout editing
+
+Only the current `owner` and `admin` roles may open the editor, publish, access drafts and underlays,
+list history, restore revisions or receive layout events. The permission vectors call this decision
+`can_edit_layout`. It is derived from the role alone and never granted by a rule, including a personal
+`floor = control` grant. Other members receive 403 on a visible floor. Hidden floors retain 404.
+Unknown roles fail closed. The invitation API continues to use `adult` and `child` for ordinary residents.
+
 ## Default roles
 
 | Role | Rules |

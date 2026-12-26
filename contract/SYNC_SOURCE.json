@@ -1,15 +1,17 @@
 {
   "files": {
-    "PERMISSIONS.md": "2893e5eca0bb85e9e7dff651d4ccafa825b1bca19fa4d22c108ff888aaf65085",
-    "PROTOCOL.md": "48bd568cd0a8424e51e3c251cc6abf8f4617312c14a02680a5f21f653b9a06aa",
-    "fixtures/frames.json": "0357d06d2221b644694e779d4e8c4150e8c611b2a0b0867a1844b451211c6ce2",
+    "PERMISSIONS.md": "0f14ab7b9cba1c5b00eb64a9f583c2ea46cabde8122be77d30f0fac92291c2b2",
+    "PROTOCOL.md": "c06b26bc50bdd3edb3d08d60d682143a42f21996b69535309c1876fe9f15296b",
+    "fixtures/device-push.json": "61c8bddf4ed307d87f15d6e73e9c20871d9aaca88f498e69c5de663e3011dae8",
+    "fixtures/frames.json": "dc7b67a2bf4fc342e8fb083df31d9842796ef446d8ade490d1ba2a02218e688a",
     "fixtures/homes.json": "bacc0de90e45d79b4663b79f07f3ec3b207084e2affa26abd9ef28e6ae4ecab8",
+    "fixtures/layout.json": "9fb5e6e9a7a8128517c4d48e87cb2d1c269e9504231c228e12163b79497f4f1a",
     "fixtures/login.json": "d34b925274a933f67ea958e8383d49af9df2d90777b6613605fb071d508fe6e1",
     "fixtures/sync.json": "3c64c18a8fe53522e65c93bc72a4592a92fbbb8b999ccf8771a05e4b0fc98582",
-    "messages.schema.json": "ae65ab938ed347b517e5dfb8d057ac2331a7b975b559305cea3a833e66a04627",
-    "openapi.yaml": "92d20dd58f998e950d68b3da369317e7d1e6447a671316b677fcb838aded568a",
+    "messages.schema.json": "3777f427e3d210a6592ed4e4d83b8c83d28492f5ae43b6a1011561f5564dbdbf",
+    "openapi.yaml": "b19ee7559db5ece0a75c2476d2594b3dc879c0dc594830b6234c7a71362a8882",
     "vectors/fingerprints.json": "a3ae99b149b3aa802a94903fd6a918073ba0ecd3faad49e9f71d366ad66e95d8",
-    "vectors/permissions.json": "3afa8070cecf9cc81e6bdba37cce507d5ade0a19c08407526cb4288cd2e9f3b2",
+    "vectors/permissions.json": "b7da7d8d2fe2a5fe6c220bbd7e5e6010e35d058800acbf07df4cb1442d610184",
     "vectors/phase3_viewer.json": "1cad9b4b051e12f1b139dad9f30cf55320ae3c40bcd28abc13f352eb3e6cee9c",
     "vectors/signatures.python.json": "330879e7ab03deb2b56dd3b59f151a0209f5cda7cebc5fec946be0f1c494cad7",
     "vectors/signatures.rust.json": "62c98a805abb2341b9f25d22705caead53eb35063872c89e68ed364ce122e4f9",
@@ -17,6 +19,6 @@
     "vectors_tool.py": "e063e98e9fa3003098c5c8f8a73e9c4b24949f1276bfb074b940aa7bf54d2a05"
   },
   "source_branch": "main",
-  "source_commit": "e47e6a9028e5f5c781966da7a7763e7b8b334328",
+  "source_commit": "0eecb495eb60eec4f837850f421d203da4ad5e38",
   "source_repo": "wu/home3d-backend"
 }

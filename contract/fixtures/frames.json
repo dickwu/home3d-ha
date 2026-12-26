@@ -40,6 +40,7 @@
     {"type": "acl.changed", "policy_epoch": null},
     {"type": "sync.changed", "floor_ids": ["floor_1f"]},
     {"type": "sync.changed", "floor_ids": null},
+    {"type": "layout.published", "floor_id": "floor_1f", "revision": 2},
     {"type": "event.logged", "event": {"event_id": "ev_1", "entity_id": "lock.front_door", "kind": "lock", "state": "unlocked", "previous": "locked", "ts": 1798070000.5}},
     {"type": "history.result", "request_id": "h1", "series": [{"entity_id": "sensor.bedroom_temperature", "points": [[1798000000, "21.5"]]}]},
     {"type": "pong", "t": 5},

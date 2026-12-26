@@ -1,0 +1,7 @@
+{
+  "aps": {"alert": {"loc-key": "DEVICE_EVENT"}},
+  "home_id": "home_lake",
+  "floor_id": "floor_1f",
+  "entity_id": "light.kitchen",
+  "event_type": "state.changed"
+}

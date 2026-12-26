@@ -941,6 +941,28 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "layout.published"
+            },
+            "floor_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "type",
+            "floor_id",
+            "revision"
+          ]
+        },
+        {
+          "type": "object",
           "properties": {
             "type": {
               "const": "event.logged"

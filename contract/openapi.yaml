@@ -564,6 +564,107 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '412': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/floors/{floor_id}/layout:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: floor_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [floors]
+      summary: "Read the current layout as owner or admin. An unpublished floor has revision 0 and five empty arrays."
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/LayoutRevision'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    put:
+      tags: [floors]
+      summary: "Publish a complete floor plan as owner or admin. Supply the last read revision. Returns the next revision."
+      description: "409 revision_conflict leaves the current plan unchanged. Invalid geometry returns 422 invalid_layout."
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LayoutRevision'}}}}
+      responses:
+        '200': {description: Published, content: {application/json: {schema: {$ref: '#/components/schemas/LayoutRevision'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/floors/{floor_id}/layout/history:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: floor_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [floors]
+      summary: List publications from the last 90 days, newest first (owner or admin).
+      responses:
+        '200':
+          description: Recent publications, timestamps in Unix seconds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revisions]
+                properties:
+                  revisions:
+                    type: array
+                    items:
+                      type: object
+                      required: [revision, created_at]
+                      properties:
+                        revision: {type: integer, minimum: 1}
+                        created_at: {type: integer, format: int64}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/floors/{floor_id}/layout/restore:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: floor_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [floors]
+      summary: Republish a version from the last 90 days (owner or admin).
+      description: Supply the expected current revision. Revalidates links and projects pins just like publication.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, source_revision]
+              properties:
+                revision: {type: integer, minimum: 0}
+                source_revision: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Restored, content: {application/json: {schema: {$ref: '#/components/schemas/LayoutRevision'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/floors/{floor_id}/layout/draft:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: floor_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [floors]
+      summary: Read this editor's private draft and projected mesh from the last 90 days.
+      description: Upload LayoutDraft JSON via purpose layout_draft, private visibility and original role. Maximum 4 MiB. The last verified save wins.
+      responses:
+        '200': {description: Saved draft, content: {application/json: {schema: {$ref: '#/components/schemas/LayoutDraft'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    delete:
+      tags: [floors]
+      summary: Remove this editor's saved draft if unchanged.
+      parameters:
+        - {name: If-Match, in: header, required: true, description: Quoted upload ID, schema: {type: string}}
+      responses:
+        '204': {description: Removed}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/floors/order:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
@@ -775,6 +876,29 @@ paths:
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '412': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/floors/{floor_id}/objects:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+      - {name: floor_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [floors]
+      summary: Read the editable object layer of a visible level
+      description: Missing or hidden furniture files fall back to the default category without revealing file metadata.
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FloorObjects'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    put:
+      tags: [floors]
+      summary: Replace the editable object layer atomically as owner or admin
+      description: The original scan is unchanged. An empty array clears the layer. Up to 256 KiB per request.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FloorObjects'}}}}
+      responses:
+        '200': {description: Updated layer, content: {application/json: {schema: {$ref: '#/components/schemas/FloorObjects'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/revisions/{revision_id}/transform:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
@@ -815,6 +939,7 @@ paths:
     get:
       tags: [library]
       summary: "List visible fixed anchor points (pins)"
+      description: "Creating, moving or deleting a plan-controlled pin via legacy operations returns 409 layout_managed_pin. Publish its floor plan instead."
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}
         '401': {$ref: '#/components/responses/Error'}
@@ -827,6 +952,7 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/pins/{pin_id}:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
@@ -849,6 +975,7 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/drafts:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
@@ -923,6 +1050,27 @@ components:
   responses:
     Error: {description: 'An error code', content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
   schemas:
+    DevicePush:
+      description: APNs device event for navigation only. Never include credentials, device state or commands.
+      type: object
+      additionalProperties: false
+      required: [aps, home_id, floor_id, entity_id, event_type]
+      properties:
+        aps:
+          type: object
+          additionalProperties: false
+          required: [alert]
+          properties:
+            alert:
+              type: object
+              additionalProperties: false
+              required: [loc-key]
+              properties:
+                loc-key: {const: DEVICE_EVENT}
+        home_id: {type: string, pattern: '^[a-zA-Z0-9_-]{1,256}$'}
+        floor_id: {type: string, pattern: '^[a-zA-Z0-9_-]{1,256}$'}
+        entity_id: {type: string, maxLength: 255, pattern: '^[a-z0-9_]+\.[a-z0-9_]+$'}
+        event_type: {type: string, pattern: '^[a-z][a-z0-9_.-]{0,63}$'}
     Error: {type: object, required: [message], properties: {message: {type: string}}}
     Any: {type: object}
     Meta: {type: object, required: [protocol, min_app_version, features], properties: {protocol: {type: integer}, min_app_version: {type: string}, features: {type: object, additionalProperties: {type: boolean}}}}
@@ -1027,6 +1175,94 @@ components:
     PairClaim: {type: object, required: [session_id, member_id, device_id, device_pubkey, approval_pubkey, sig, app_mac], properties: {session_id: {type: string}, member_id: {type: string}, device_id: {type: string}, device_pubkey: {type: string}, approval_pubkey: {type: string}, sig: {type: string}, app_mac: {type: string}}}
     LinkStatus: {type: object, required: [status, online], properties: {status: {type: string, enum: [none, pending, linked, frozen]}, online: {type: boolean}, link_id: {type: [string, 'null']}, link_pubkey: {type: [string, 'null']}, spki_sha256: {type: [string, 'null']}, plugin_version: {type: [string, 'null']}, linked_at: {type: [integer, 'null']}, frozen_at: {type: [integer, 'null']}}}
     Ticket: {type: object, required: [ticket, url], properties: {ticket: {type: string}, url: {type: string}}}
+    LayoutDraft:
+      type: object
+      additionalProperties: false
+      required: [revision, document, underlay]
+      properties:
+        revision: {type: integer, minimum: 0, description: Base publication}
+        document: {$ref: '#/components/schemas/LayoutDocument'}
+        underlay: {type: array, maxItems: 15000, items: {$ref: '#/components/schemas/LayoutPoint'}}
+        upload_id: {type: string, readOnly: true}
+    LayoutRevision:
+      type: object
+      additionalProperties: false
+      required: [revision, document]
+      properties:
+        revision: {type: integer, minimum: 0, format: int64}
+        document: {$ref: '#/components/schemas/LayoutDocument'}
+    LayoutDocument:
+      description: Floor-local geometry in metres, independent of the original scan. IDs stay stable when editing.
+      type: object
+      additionalProperties: false
+      required: [rooms, walls, openings, objects, pins]
+      properties:
+        rooms: {type: array, maxItems: 256, items: {$ref: '#/components/schemas/LayoutRoom'}}
+        walls: {type: array, maxItems: 2048, items: {$ref: '#/components/schemas/LayoutWall'}}
+        openings: {type: array, maxItems: 2048, items: {$ref: '#/components/schemas/LayoutOpening'}}
+        objects: {type: array, maxItems: 2048, items: {$ref: '#/components/schemas/LayoutObject'}}
+        pins: {type: array, maxItems: 2048, items: {$ref: '#/components/schemas/LayoutPin'}}
+    LayoutText: {type: string, minLength: 1, maxLength: 256}
+    LayoutPoint:
+      type: object
+      additionalProperties: false
+      required: [x, z]
+      properties:
+        x: {type: number, minimum: -10000, maximum: 10000}
+        z: {type: number, minimum: -10000, maximum: 10000}
+    LayoutRoom:
+      description: Closed polygon repeating the first vertex at the end. Optional areaID refers to an area in this home and floor.
+      type: object
+      additionalProperties: false
+      required: [id, name, polygon, height]
+      properties:
+        id: {$ref: '#/components/schemas/LayoutText'}
+        name: {$ref: '#/components/schemas/LayoutText'}
+        areaID: {$ref: '#/components/schemas/LayoutText'}
+        polygon: {type: array, minItems: 4, maxItems: 257, items: {$ref: '#/components/schemas/LayoutPoint'}}
+        height: {type: number, exclusiveMinimum: 0}
+    LayoutWall:
+      type: object
+      additionalProperties: false
+      required: [id, start, end, thickness, height]
+      properties:
+        id: {$ref: '#/components/schemas/LayoutText'}
+        start: {$ref: '#/components/schemas/LayoutPoint'}
+        end: {$ref: '#/components/schemas/LayoutPoint'}
+        thickness: {type: number, minimum: 0.05, maximum: 1}
+        height: {type: number, exclusiveMinimum: 0}
+    LayoutOpening:
+      description: Offset from the start of the referenced wall to the near edge. Offset plus width and sill plus height must fit the wall.
+      type: object
+      additionalProperties: false
+      required: [id, wallID, kind, offset, width, height, sill]
+      properties:
+        id: {$ref: '#/components/schemas/LayoutText'}
+        wallID: {$ref: '#/components/schemas/LayoutText'}
+        kind: {type: string, enum: [door, window, stair]}
+        offset: {type: number, minimum: 0}
+        width: {type: number, exclusiveMinimum: 0}
+        height: {type: number, exclusiveMinimum: 0}
+        sill: {type: number, minimum: 0}
+    LayoutObject:
+      type: object
+      additionalProperties: false
+      required: [id, category, center, width, depth, height]
+      properties:
+        id: {$ref: '#/components/schemas/LayoutText'}
+        category: {$ref: '#/components/schemas/LayoutText'}
+        center: {$ref: '#/components/schemas/LayoutPoint'}
+        width: {type: number, exclusiveMinimum: 0}
+        depth: {type: number, exclusiveMinimum: 0}
+        height: {type: number, exclusiveMinimum: 0}
+    LayoutPin:
+      type: object
+      additionalProperties: false
+      required: [entityID, point, y]
+      properties:
+        entityID: {$ref: '#/components/schemas/LayoutText'}
+        point: {$ref: '#/components/schemas/LayoutPoint'}
+        y: {type: number, minimum: -10000, maximum: 10000}
     Floor:
       type: object
       required: [floor_id, name, level_index, elevation_m, version]
@@ -1051,8 +1287,34 @@ components:
     Sync: {type: object, required: [cursor], description: See fixtures/sync.json, properties: {cursor: {type: string}, unchanged: {type: boolean}}}
     Events: {type: object, required: [events], properties: {events: {type: array, items: {type: object, required: [event_id, entity_id, kind, state, ts]}}, next_before: {type: [number, 'null']}}}
     Prefs: {type: object, description: Free-form JSON object up to 16 KiB}
-    UploadCreate: {type: object, required: [floor_id, model_name, size, sha256], properties: {floor_id: {type: string}, model_id: {type: string, description: Add a revision to this model instead of making a new one}, model_name: {type: string}, visibility: {type: string, enum: [private, home]}, purpose: {type: string, enum: [model_revision, scan_draft]}, role: {type: string, enum: [original, display, overview, preview, outline]}, draft_id: {type: string}, size: {type: integer}, sha256: {type: string}, chunk_size: {type: integer}}}
-    Upload: {type: object, required: [upload_id, state], properties: {upload_id: {type: string}, state: {type: string, enum: [receiving, verifying, ready, failed]}, received: {type: array, items: {type: integer}}, chunk_size: {type: integer}, parts: {type: integer}, purpose: {type: string}, role: {type: string}, model_id: {type: string}, revision_id: {type: string}, draft_id: {type: [string, 'null']}, transfer_token: {type: [string, 'null']}, transfer_token_expires_at: {type: [integer, 'null']}, error: {type: [string, 'null']}}}
+    FloorObjects:
+      type: object
+      required: [objects]
+      properties:
+        objects:
+          type: array
+          maxItems: 512
+          items: {$ref: '#/components/schemas/FloorObject'}
+    FloorObject:
+      type: object
+      required: [id, category, attributes, transform, dimensions]
+      properties:
+        id: {type: string, format: uuid, description: Unique within the floor}
+        category: {type: string, minLength: 1, maxLength: 80}
+        attributes: {type: array, maxItems: 32, items: {type: string, minLength: 1, maxLength: 128}}
+        transform:
+          description: Column-major affine 4x4 matrix in floor coordinates with translation in metres
+          type: array
+          minItems: 16
+          maxItems: 16
+          items: {type: number, minimum: -10000, maximum: 10000}
+        dimensions: {description: Local XYZ extents in metres, type: array, minItems: 3, maxItems: 3, items: {type: number, exclusiveMinimum: 0, maximum: 100}}
+        floor_y_m: {type: number, minimum: -10000, maximum: 10000, description: Floor height in the original AR coordinate system in metres. Preserve the raw transform when aligning a scan.}
+        model_revision_id: {type: [string, 'null'], description: A visible shared furniture revision on this floor}
+        model_sha256: {type: string, readOnly: true, description: Unpadded base64url digest of the furniture USDZ}
+        model_size: {type: integer, format: int64, readOnly: true, description: Furniture USDZ size in bytes}
+    UploadCreate: {type: object, required: [floor_id, model_name, size, sha256], properties: {floor_id: {type: string}, model_id: {type: string, description: Add a revision to this model instead of making a new one}, model_name: {type: string}, visibility: {type: string, enum: [private, home]}, purpose: {type: string, enum: [model_revision, scan_draft, layout_draft]}, role: {type: string, enum: [original, display, overview, preview, outline, furniture], description: Furniture is a new shared USDZ model uploaded by owner/admin and never auto-promoted to the primary floor model}, draft_id: {type: string}, size: {type: integer}, sha256: {type: string}, chunk_size: {type: integer}}}
+    Upload: {type: object, required: [upload_id, state], properties: {upload_id: {type: string}, state: {type: string, enum: [receiving, verifying, ready, failed]}, received: {type: array, items: {type: integer}}, chunk_size: {type: integer}, parts: {type: integer}, purpose: {type: string}, role: {type: string}, model_id: {type: string}, revision_id: {type: [string, 'null']}, draft_id: {type: [string, 'null']}, transfer_token: {type: [string, 'null']}, transfer_token_expires_at: {type: [integer, 'null']}, error: {type: [string, 'null']}}}
     StorageSummary: {type: object, required: [storage_provider, migration_state, quota_bytes, used_bytes, reserved_bytes, floors], properties: {storage_provider: {type: string}, migration_state: {type: string}, quota_bytes: {type: integer}, used_bytes: {type: integer}, reserved_bytes: {type: integer}, floors: {type: array, items: {type: object}}, members: {type: [array, 'null'], items: {type: object}}}}
     ModelPatch: {type: object, properties: {name: {type: string, minLength: 1, maxLength: 60}, visibility: {type: string, enum: [private, home]}, floor_confirmed: {type: boolean}, floor_id: {type: string}, set_primary: {type: boolean}}}
     FloorTransform: {type: object, required: [revision_id, floor_id, offset_x_m, floor_y_m, offset_z_m, yaw_deg, confirmed, source, version], properties: {revision_id: {type: string}, floor_id: {type: string}, offset_x_m: {type: number}, floor_y_m: {type: number}, offset_z_m: {type: number}, yaw_deg: {type: number}, confirmed: {type: boolean}, source: {type: string, enum: [auto, manual, rescan]}, residual_m: {type: [number, 'null']}, ref_points: {type: [array, 'null'], items: {type: object}}, version: {type: integer}}}

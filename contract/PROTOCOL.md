@@ -233,10 +233,11 @@ ha_floor_id?, exception?}}}}}`.
 
 | App sends | App receives |
 |---|---|
-| `resync`, `ping {t}` (every 10 s), `history.query {request_id, entity_ids (≤ 20), start, end}` | `pong {t}`, `home.status {online, tunnel_epoch, reason?}`, `acl.changed {policy_epoch}` followed by a new `snapshot`, `sync.changed {floor_ids}`, `event.logged {event}`, `history.result {request_id, series}`, `session.revoked`, `drain {within_ms}`, `error {code, request_id?}` |
+| `resync`, `ping {t}` (every 10 s), `history.query {request_id, entity_ids (≤ 20), start, end}` | `pong {t}`, `home.status {online, tunnel_epoch, reason?}`, `acl.changed {policy_epoch}` followed by a new `snapshot`, `sync.changed {floor_ids}`, `layout.published {floor_id, revision}`, `event.logged {event}`, `history.result {request_id, series}`, `session.revoked`, `drain {within_ms}`, `error {code, request_id?}` |
 
 - `seq` counts the `entities.changed` frames of this connection. `acl.changed.policy_epoch` is null for everyone but owner and admins.
 - One device may hold 16 connections, one home 200; the next one gets `error rate_limited`.
+- `layout.published` tells owners and admins with access to the floor that a new revision committed. Refresh the floor layout by GET if newer. Keep unsaved edits until the user resolves a conflict. On reconnect fetch the latest revision, as notifications can be missed.
 - After `acl.changed` or `sync.changed` the app calls `GET …/sync`. `sync.changed.floor_ids` lists only floors this member can see; null = home-wide.
 - No frame for 10 s after a ping: the app greys out its values and reconnects. Backoff 0.5 → 30 s with full jitter; after `drain` at a random
   moment inside `within_ms`. A close without notice is treated the same way.
@@ -270,3 +271,13 @@ Downloads above 32 MiB need a `Range` of at most 32 MiB (`416` otherwise).
 ## 11. Local development ports (all 127.0.0.1)
 
 postgres 55432 · redis 56379 · serve 18480 · realtime 18481 · Home Assistant 18123
+
+## 12. Device notifications
+
+The APNs payload follows `DevicePush` in OpenAPI (see `fixtures/device-push.json`).
+The stable destination is `home3d://home/<home_id>/floor/<floor_id>/device/<entity_id>`.
+Use the HA entity ID, e.g. `light.kitchen`, not its registry UID. The event type
+is informational. No URL, state, access token or command travels in the payload.
+The sender must authorize the recipient before building a payload. A notification
+may outlive membership or a pin. On open, require the current home, visible
+floor, authorized entity and matching pin before focusing it. Never run a command.
