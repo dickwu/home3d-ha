@@ -112,6 +112,7 @@ async def test_effective_area(hass, rig) -> None:
     entities.async_update_entity(outlet.entity_id, area_id=garage.id)
     row = entity(await changed(rig), "switch.outlet")
     assert (row["ha_area_id"], row["ha_device_area_id"]) == (garage.id, garden.id)
+    assert row["room_at_ms"] > 0 and "tags_at_ms" not in row
 
 
 async def test_device_and_entity_label_names_follow_registry_changes(hass, rig) -> None:
@@ -124,12 +125,20 @@ async def test_device_and_entity_label_names_follow_registry_changes(hass, rig) 
     er.async_get(hass).async_update_entity(
         "light.kitchen", device_id=device.id, labels={main.label_id, night.label_id}
     )
-    assert entity(await changed(rig), "light.kitchen")["labels"] == ["Main", "Night"]
+    row = entity(await changed(rig), "light.kitchen")
+    assert row["labels"] == row["entity_labels"] == ["Main", "Night"]
+    before = row["tags_at_ms"]
     labels.async_update(night.label_id, name="夜灯")
-    assert entity(await changed(rig), "light.kitchen")["labels"] == ["Main", "夜灯"]
+    row = entity(await changed(rig), "light.kitchen")
+    assert row["labels"] == ["Main", "夜灯"]
+    assert row["tags_at_ms"] > before
+    er.async_get(hass).async_update_entity("light.kitchen", labels={night.label_id})
+    row = entity(await changed(rig), "light.kitchen")
+    assert row["entity_labels"] == ["夜灯"] and row["labels"] == ["Main", "夜灯"]
     labels.async_delete(main.label_id)
     labels.async_delete(night.label_id)
-    assert "labels" not in entity(await changed(rig), "light.kitchen")
+    row = entity(await changed(rig), "light.kitchen")
+    assert "labels" not in row and row["entity_labels"] == []
 
 
 async def test_labels_do_not_displace_devices_when_registry_is_full(hass, rig, monkeypatch) -> None:
