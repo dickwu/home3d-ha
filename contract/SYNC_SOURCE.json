@@ -1,15 +1,15 @@
 {
   "files": {
     "PERMISSIONS.md": "0f14ab7b9cba1c5b00eb64a9f583c2ea46cabde8122be77d30f0fac92291c2b2",
-    "PROTOCOL.md": "c708acb80305ace7ee394f03dace2e699fd95b484fde285b5c1b75969b71b5a5",
+    "PROTOCOL.md": "2d9596de6400dcda097702bff6000fed1fa01480af692ee03ae9b4e60efdcd1e",
     "fixtures/device-push.json": "61c8bddf4ed307d87f15d6e73e9c20871d9aaca88f498e69c5de663e3011dae8",
     "fixtures/frames.json": "a131c2ad1ffb85fa8d3586915853a299ec2cd44779530f667799bda25e8cbb50",
     "fixtures/homes.json": "bacc0de90e45d79b4663b79f07f3ec3b207084e2affa26abd9ef28e6ae4ecab8",
     "fixtures/layout.json": "9fb5e6e9a7a8128517c4d48e87cb2d1c269e9504231c228e12163b79497f4f1a",
     "fixtures/login.json": "d34b925274a933f67ea958e8383d49af9df2d90777b6613605fb071d508fe6e1",
     "fixtures/sync.json": "3c64c18a8fe53522e65c93bc72a4592a92fbbb8b999ccf8771a05e4b0fc98582",
-    "messages.schema.json": "88407ee758bf0847cd2c67c744809ffdbdaf0cf0b0b6cb001222cd3b08bff539",
-    "openapi.yaml": "c7d110f06ad2577da9b0a5e85a96a3153a18886386ea7b236fba6bbdfb34d39e",
+    "messages.schema.json": "af1c73136b4cec658eeeb84348e14509ad54fc269daa68a5dca5acb6b9d5fba2",
+    "openapi.yaml": "c62e1961b1d4ebaf7a68ab1afe903b16da222632f1435ae3f057abd11c5fe144",
     "vectors/fingerprints.json": "a3ae99b149b3aa802a94903fd6a918073ba0ecd3faad49e9f71d366ad66e95d8",
     "vectors/permissions.json": "b7da7d8d2fe2a5fe6c220bbd7e5e6010e35d058800acbf07df4cb1442d610184",
     "vectors/phase3_viewer.json": "1cad9b4b051e12f1b139dad9f30cf55320ae3c40bcd28abc13f352eb3e6cee9c",
@@ -19,6 +19,6 @@
     "vectors_tool.py": "e063e98e9fa3003098c5c8f8a73e9c4b24949f1276bfb074b940aa7bf54d2a05"
   },
   "source_branch": "feature/home-grouping",
-  "source_commit": "aa3e5c79cd30a28b50bd88ca1c8d39c1715642b8",
+  "source_commit": "651fa6929b2abe2bedf65c384749e3b4eae7bdc6",
   "source_repo": "wu/home3d-backend"
 }

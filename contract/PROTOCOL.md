@@ -296,12 +296,15 @@ The authenticated tunnel accepts `grouping.execute` with a backend envelope
 - `pull` requests a fresh full registry even when the digest is unchanged.
 - `room` and `tags` also bind `uid`, `entity_id` and nullable `ha_device_id`.
   A room carries `room: {name, ha_area_id, floor_name, ha_floor_id}`. IDs and
-  floor name may be null. Resolve by ID then name before creating missing entries.
+  floor name may be null. An explicit ID must still exist. When no ID is supplied,
+  resolve by name before creating missing entries.
   Tags carry `add` and `remove` arrays of entity label names. Keep inherited labels.
 - Reply on the current tunnel with `grouping.result`, `command_id`, `status`
-  (applied, rejected or superseded) and optional safe `error`. Replays return
+  (applied, rejected or superseded) and optional safe `error` code (1–64 lowercase letters or underscores). Replays return
   the previous result. Expired commands must never mutate HA.
 
+Registry entities with a direct area override on a linked device set `entity_only: true`.
+Their room command carries a null `ha_device_id` to leave siblings alone.
 Registry entities may include `entity_labels` (direct names only, empty when
 cleared), `room_at_ms`, `tags_at_ms`, `room_actor` and `tags_actor` (HA user
 IDs when supplied). Compare room and tags independently. Echo the originating

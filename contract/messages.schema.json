@@ -195,6 +195,9 @@
             "type": "string"
           }
         },
+        "entity_only": {
+          "type": "boolean"
+        },
         "entity_labels": {
           "type": "array",
           "maxItems": 32,
@@ -849,7 +852,8 @@
             },
             "error": {
               "type": "string",
-              "maxLength": 256
+              "maxLength": 64,
+              "pattern": "^[a-z_]+$"
             }
           },
           "required": [

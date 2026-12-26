@@ -699,7 +699,7 @@ paths:
         on a device restores automatic placement. Hidden only affects the home list.
         Set field to room, tags or hidden to preserve concurrent edits to other fields.
         Without field the entire override is replaced. A concrete room writes the
-        device area (entity area for standalone entities). Tag deltas change entity
+        device area (entity area for standalone or explicitly placed entities). Tag deltas change entity
         labels only. Automatic placement, loose categories, hiding and aliases stay local.
         Send pull=true alone to request a registry snapshot. Watch sync_log for completion.
         Names and tags are trimmed, and duplicate tags are folded in input order.
@@ -709,6 +709,8 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/sync:
     parameters:
