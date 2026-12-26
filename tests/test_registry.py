@@ -11,6 +11,7 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
     floor_registry as fr,
+    label_registry as lr,
 )
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -108,7 +109,26 @@ async def test_effective_area(hass, rig) -> None:
     devices.async_update_child_device(child.id, area_id=garden.id)
     assert entity(await changed(rig), "switch.outlet")["ha_area_id"] == garden.id
     entities.async_update_entity(outlet.entity_id, area_id=garage.id)
-    assert entity(await changed(rig), "switch.outlet")["ha_area_id"] == garage.id
+    row = entity(await changed(rig), "switch.outlet")
+    assert (row["ha_area_id"], row["ha_device_area_id"]) == (garage.id, garden.id)
+
+
+async def test_device_and_entity_label_names_follow_registry_changes(hass, rig) -> None:
+    devices, labels = dr.async_get(hass), lr.async_get(hass)
+    entry = MockConfigEntry(domain="test")
+    entry.add_to_hass(hass)
+    device = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("test", "lamp")})
+    main, night = labels.async_create("Main"), labels.async_create("Night")
+    devices.async_update_device(device.id, labels={main.label_id})
+    er.async_get(hass).async_update_entity(
+        "light.kitchen", device_id=device.id, labels={main.label_id, night.label_id}
+    )
+    assert entity(await changed(rig), "light.kitchen")["labels"] == ["Main", "Night"]
+    labels.async_update(night.label_id, name="夜灯")
+    assert entity(await changed(rig), "light.kitchen")["labels"] == ["Main", "夜灯"]
+    labels.async_delete(main.label_id)
+    labels.async_delete(night.label_id)
+    assert "labels" not in entity(await changed(rig), "light.kitchen")
 
 
 async def test_rename_keeps_the_uid(hass, rig) -> None:
