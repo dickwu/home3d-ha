@@ -327,9 +327,7 @@ class TunnelClient:
         budget = REGISTRY_BYTES - len(frame.encode())
         fitting = next(split_rows(rows, budget), [])
         # Registry sync replaces the previous catalog. Never evict devices for optional hints.
-        if len(fitting) < len(rows) and any(
-            e.labels or e.device_area_id or e.room or e.tags for e in registry.entities
-        ):
+        if len(fitting) < len(rows):
             _LOGGER.warning("Registry too large, omitting optional grouping metadata")
             rows = [json_dumps(entity.row(grouping=False)) for entity in registry.entities]
             fitting = next(split_rows(rows, budget), [])

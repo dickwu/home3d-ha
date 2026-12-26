@@ -106,8 +106,8 @@ class EntityInfo:
         if grouping and self.labels:
             row["labels"] = list(self.labels)
         if grouping:
-            if self.labels or self.tags:
-                row["entity_labels"] = list(self.entity_labels)
+            # [] also clears labels removed while the integration was unloaded.
+            row["entity_labels"] = list(self.entity_labels)
             for key, stamp in (("room", self.room), ("tags", self.tags)):
                 if stamp:
                     row[f"{key}_at_ms"] = stamp[0]
@@ -126,6 +126,16 @@ class Registry:
     floors: tuple[FloorInfo, ...]
     areas: tuple[AreaInfo, ...]
     entities: tuple[EntityInfo, ...]
+
+    def field_times(self) -> dict[str, Any]:
+        """Keep event times across restarts only while the corresponding values match."""
+        return {
+            e.uid: {
+                "area_id": e.area_id, "entity_only": e.entity_only, "room": e.room,
+                "entity_labels": list(e.entity_labels), "tags": e.tags,
+            }
+            for e in self.entities if e.room or e.tags
+        }
 
     def same_content(self, other: Registry) -> bool:
         return (self.floors, self.areas, self.entities) == (
@@ -225,6 +235,8 @@ class StateMirror:
         # Per-field event times, captured before coalescing the registry refresh.
         self._changes: dict[tuple[str, str], Stamp] = {}
         self._app_stamp: Stamp | None = None
+        self.saved_times: dict[str, Any] = {}
+        self._previous: dict[str, EntityInfo] = {}
         self._states: dict[str, State] = {}
         self._next_revision = 1
         self._left_out: tuple[int, ...] = (0, 0, 0)
@@ -308,7 +320,7 @@ class StateMirror:
                 key = data.get("entity_id") or data["device_id"]
                 if "area_id" in data["changes"] or "device_id" in data["changes"]:
                     self._changes["room", key] = stamp
-                if "labels" in data["changes"] or "device_id" in data["changes"]:
+                if event.event_type == er.EVENT_ENTITY_REGISTRY_UPDATED and "labels" in data["changes"]:
                     self._changes["tags", key] = stamp
         self._async_schedule_refresh()
 
@@ -376,6 +388,8 @@ class StateMirror:
         self._warn_left_out(
             len(all_floors) - len(floors), len(all_areas) - len(areas), entities_left_out
         )
+        self._previous = {e.uid: e for e in catalog.values()}
+        self.saved_times.clear()
         self._changes.clear()
         self._async_install(floors, areas, catalog, states)
 
@@ -398,19 +412,28 @@ class StateMirror:
         own_names = {
             label.name[:MAX_NAME] for key in entry.labels if (label := labels.async_get_label(key))
         }
-        previous = self.catalog.get(entry.entity_id)
-        if previous and previous.uid != entry.id:
-            previous = None
+        direct = tuple(sorted(own_names)[:32])
+        entity_only = bool(entry.device_id and entry.area_id)
+        area_id = area.area_id if area else None
+        previous = self._previous.get(entry.id)
+        room = previous.room if previous else None
+        tags = previous.tags if previous else None
+        if saved := self.saved_times.get(entry.id):
+            if saved["room"] and saved["area_id"] == area_id and saved["entity_only"] == entity_only:
+                room = tuple(saved["room"])
+            if saved["tags"] and tuple(saved["entity_labels"]) == direct:
+                tags = tuple(saved["tags"])
 
-        def stamp(key: str, old: Stamp | None) -> Stamp | None:
-            candidates = [self._changes.get((key, entry.entity_id))]
-            if device and (key != "room" or entry.area_id is None):
-                candidates.append(self._changes.get((key, device.id)))
-                if isinstance(device, dr.ChildDeviceEntry) and key == "room" and not device.area_id:
-                    candidates.append(self._changes.get((key, device.parent_device_id)))
-            if key == "tags" and previous and set(previous.labels) != names:
-                candidates.extend(self._changes.get(("label", label_id)) for label_id in label_ids)
-            return max((v for v in candidates if v), key=lambda v: v[0], default=old)
+        # Inherited device labels are display hints. Their edits must never
+        # invalidate a queued change to the entity's own labels.
+        room_events = [self._changes.get(("room", entry.entity_id))]
+        if device and entry.area_id is None:
+            room_events.append(self._changes.get(("room", device.id)))
+            if isinstance(device, dr.ChildDeviceEntry) and not device.area_id:
+                room_events.append(self._changes.get(("room", device.parent_device_id)))
+        tag_events = [self._changes.get(("tags", entry.entity_id))]
+        if previous and previous.entity_labels != direct:
+            tag_events.extend(self._changes.get(("label", label_id)) for label_id in entry.labels)
 
         name = er.async_get_full_entity_name(self._hass, entry)
         members = _group_members(state.attributes) if state else None
@@ -422,15 +445,15 @@ class StateMirror:
             entity_id=entry.entity_id,
             uid=entry.id,
             name=(name or entry.entity_id.partition(".")[2].replace("_", " "))[:MAX_NAME],
-            area_id=area.area_id if area else None,
+            area_id=area_id,
             area=area.name if area else "",
             device_id=entry.device_id,
             device_area_id=device_area if device_area in areas else None,
             labels=tuple(sorted(names)[:32]),
-            entity_labels=tuple(sorted(own_names)[:32]),
-            entity_only=bool(entry.device_id and entry.area_id),
-            room=stamp("room", previous.room if previous else None),
-            tags=stamp("tags", previous.tags if previous else None),
+            entity_labels=direct,
+            entity_only=entity_only,
+            room=max((v for v in room_events if v), key=lambda v: v[0], default=room),
+            tags=max((v for v in tag_events if v), key=lambda v: v[0], default=tags),
             device_class=_reported_class(entry, state, classes),
             device_classes=classes,
             members=members,

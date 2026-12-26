@@ -144,6 +144,7 @@ class Home3DEngine:
         # there are fewer changes than seconds.
         self._first_revision = max(link.get("revision", 0) + 1, clock.now())
         self._saved_groups = (main or {}).get("groups", {})
+        self.mirror.saved_times = (main or {}).get("grouping_times", {})
         self.events = EventSpool(events.get("events", ()))
         self.audit = AuditSpool(self.identity, clock, (main or {}).get("audit"))
         self.commands = CommandExecutor(
@@ -303,6 +304,7 @@ class Home3DEngine:
             "remote_access": self.remote_access,
             "groups": self.mirror.groups,
             "grouping_results": self.tunnel.grouping_results.copy(),
+            "grouping_times": self.mirror.registry.field_times(),
             "audit": self.audit.as_dict(),
         }
 
