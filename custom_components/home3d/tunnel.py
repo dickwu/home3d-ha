@@ -39,10 +39,12 @@ from .const import (
     USER_AGENT,
     VERSION,
 )
-from .policy import Session
+from .grouping import RegistryWriter
+from .policy import ADMIN_ROLES, Session
 from .signing import (
     DOMAIN_COMMAND,
     DOMAIN_CONTACT,
+    DOMAIN_GROUPING,
     DOMAIN_WATCH,
     SignatureError,
     b64u,
@@ -55,6 +57,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 MAX_INFLIGHT = 32
+GROUPING_PER_MINUTE = 60
 MAX_TOKEN = 1024
 STABLE_AFTER = 30.0
 FRAME_ROOM = 100  # the JSON around the rows of a frame
@@ -109,6 +112,10 @@ class TunnelClient:
         self._health_nonce: str | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         self._history: set[asyncio.Task[Any]] = set()
+        self._grouping = RegistryWriter(engine.hass, engine.mirror)
+        self._grouping_lock = asyncio.Lock()
+        self._grouping_times: deque[float] = deque()
+        self.grouping_results: dict[str, list[Any]] = {}
 
     # --- called by the engine (same thread) ----------------------------------------
 
@@ -434,6 +441,13 @@ class TunnelClient:
                     self._query_history(msg)
                 case "stepup.request":
                     self._stepup(msg)
+                case "grouping.execute":
+                    body = self._open(DOMAIN_GROUPING, msg.get("command"))
+                    if len(self._tasks) >= MAX_INFLIGHT:
+                        self.send({"type": "grouping.result", "command_id": body["command_id"],
+                                   "status": "rejected", "error": "rate_limited"})
+                    else:
+                        self._spawn(self._run_grouping(body), self._tasks)
                 case "command.execute":
                     self._execute(msg.get("command"))
                 case "health.ack":
@@ -547,6 +561,78 @@ class TunnelClient:
             self._error("unavailable", msg["request_id"])
         else:
             self.send({"type": "history.result", "request_id": msg["request_id"], "series": series})
+
+    # --- Manager-only registry edits. Never accessible through service commands or LAN. ---
+
+    def _authorize_grouping(self, body: dict[str, Any]) -> None:
+        engine = self._engine
+        store = engine.store
+        now = store.clock.now()
+        if not engine.remote_access or body["tunnel_epoch"] != self._epoch:
+            raise SignatureError("forbidden")
+        if body["expires_at"] <= now:
+            raise SignatureError("expired")
+        if (
+            body["expires_at"] > now + COMMAND_MAX_TTL
+            or body.get("field") not in ("room", "tags", "pull")
+            or type(body.get("at_ms")) is not int or not 0 < body["at_ms"] <= body["expires_at"] * 1000
+            or not all(isinstance(body.get(k), str) and body[k] for k in ("actor", "device_id"))
+        ):
+            raise SignatureError("bad_request")
+        if type(body.get("policy_epoch")) is not int or body["policy_epoch"] != store.policy_epoch:
+            raise SignatureError("stale_policy")
+        member = store.check_standing(body["actor"], body["device_id"])
+        if member["role"] not in ADMIN_ROLES:
+            raise SignatureError("forbidden")
+        if body["field"] != "pull":
+            entity_id = body.get("entity_id")
+            if (not isinstance(entity_id, str) or entity_id not in engine.mirror.catalog
+                    or not store.level(body["actor"], entity_id)):
+                raise SignatureError("not_visible")
+
+    async def _run_grouping(self, body: dict[str, Any]) -> None:
+        async with self._grouping_lock:
+            engine = self._engine
+            command_id = body["command_id"]
+            now = engine.store.clock.now()
+            self.grouping_results = {
+                key: value for key, value in self.grouping_results.items() if value[0] > now
+            }
+            if previous := self.grouping_results.get(command_id):
+                self.send(previous[1])
+                return
+            reply = {"type": "grouping.result", "command_id": command_id, "status": "rejected"}
+            start = time.monotonic()
+            while self._grouping_times and self._grouping_times[0] <= start - 60:
+                self._grouping_times.popleft()
+            if len(self._grouping_times) >= GROUPING_PER_MINUTE:
+                self.send(reply | {"error": "rate_limited"})
+                return
+            self._grouping_times.append(start)
+            try:
+                self._authorize_grouping(body)
+                await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(
+                    self._grouping.async_prepare(body), engine.hass.loop
+                ))
+                self._authorize_grouping(body)
+                if body["field"] == "pull":
+                    # Even an unchanged revision must cross the tunnel again.
+                    self.registry_changed()
+                    reply["status"] = "applied"
+                else:
+                    reply["status"] = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(
+                        self._grouping.async_apply(body), engine.hass.loop
+                    ))
+            except SignatureError as err:
+                reply["error"] = err.code
+            except Exception:
+                _LOGGER.exception("HA refused a Home3D grouping command")
+                reply["error"] = "registry_rejected"
+            if reply.get("error") != "stale_policy" and now < body["expires_at"] <= now + COMMAND_MAX_TTL:
+                self.grouping_results[command_id] = [body["expires_at"], reply]
+                engine.persist()
+            if self._epoch == body["tunnel_epoch"]:
+                self.send(reply)
 
     # --- commands (off while const.ENABLE_CONTROL is False) ----------------------------
 

@@ -1,7 +1,7 @@
 """The Home3D worker thread: owns every socket and every security decision.
 
 One thread, one event loop, so policy, challenges and sessions need no locks. HA's loop is only
-entered to read the registries and states, to query the recorder, for the final state check plus
+entered to read states, synchronize registries, to query the recorder, for the final state check plus
 service call, and to write files.
 """
 
@@ -139,6 +139,7 @@ class Home3DEngine:
         self.remote_access = False if main is None else main.get("remote_access", True)
         self.token = link.get("token")
         self.tunnel = TunnelClient(self, data[CONF_REALTIME_URL])
+        self.tunnel.grouping_results = (main or {}).get("grouping_results", {})
         # Higher than any earlier revision even if the last save was lost or a backup was restored:
         # there are fewer changes than seconds.
         self._first_revision = max(link.get("revision", 0) + 1, clock.now())
@@ -301,6 +302,7 @@ class Home3DEngine:
             "store": self.store.as_dict(),
             "remote_access": self.remote_access,
             "groups": self.mirror.groups,
+            "grouping_results": self.tunnel.grouping_results.copy(),
             "audit": self.audit.as_dict(),
         }
 
