@@ -18,7 +18,7 @@ CONF_LAN_HOST: Final = "lan_host"
 CONF_LAN_PORT: Final = "lan_port"
 CONF_ADVERTISE: Final = "advertise"
 CONF_SHARE_PRESENCE: Final = "share_presence"  # option: cameras, people and device trackers
-CONF_ALARM_CODES: Final = "alarm_codes"        # option: entity_id -> local HA alarm PIN (never sent over wire)
+CONF_ALARM_CODES: Final = "alarm_codes"  # option: entity_id -> local HA alarm PIN (never sent over wire)
 
 ADVERTISE_LAN: Final = "lan"            # HA's shared zeroconf instance
 ADVERTISE_OFF: Final = "off"

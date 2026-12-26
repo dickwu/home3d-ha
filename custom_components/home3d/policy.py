@@ -341,7 +341,11 @@ def _valid_members(members: Any) -> bool:
                 not isinstance(row, dict)
                 or row.get("level") not in LEVELS
                 or not _str_list(row.get("attrs", []))
-                or ("ha_floor_id" in row and row["ha_floor_id"] is not None and not isinstance(row["ha_floor_id"], str))
+                or (
+                    "ha_floor_id" in row
+                    and row["ha_floor_id"] is not None
+                    and not isinstance(row["ha_floor_id"], str)
+                )
                 or ("exception" in row and not isinstance(row["exception"], bool))
             ):
                 return False

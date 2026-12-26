@@ -22,10 +22,10 @@ from . import const, history
 from .audit import AuditSpool
 from .commands import CommandExecutor
 from .const import (
+    CONF_ALARM_CODES,
     CONF_LAN_HOST,
     CONF_LAN_PORT,
     CONF_REALTIME_URL,
-    CONF_ALARM_CODES,
     CONF_SHARE_PRESENCE,
     DEFAULT_LAN_HOST,
     DEFAULT_LAN_PORT,

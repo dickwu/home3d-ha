@@ -90,7 +90,9 @@ class ServiceCall:
         )
 
     def dedupe_params(self) -> tuple[tuple[str, str], ...]:
-        return tuple((k, hashlib.sha256(v.encode()).hexdigest() if k == "code" else v) for k, v in self.params)
+        return tuple(
+            (k, hashlib.sha256(v.encode()).hexdigest() if k == "code" else v) for k, v in self.params
+        )
 
 
 def build_call(entity_id: Any, action: Any, params: Any) -> ServiceCall:
@@ -242,7 +244,9 @@ class CommandExecutor:
         self._identity = identity
         self._home_name = home_name
         self._audit = audit
-        self._alarm_codes: dict[str, str] = {k: v for k, v in (alarm_codes or {}).items() if isinstance(k, str) and isinstance(v, str) and v}
+        self._alarm_codes: dict[str, str] = {
+            k: v for k, v in (alarm_codes or {}).items() if isinstance(k, str) and isinstance(v, str) and v
+        }
         self._challenges: dict[str, Challenge] = {}
         self._executed: dict[str, _Executed] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -360,7 +364,13 @@ class CommandExecutor:
         if not _is_id(command_id):
             raise SignatureError("bad_request")
         call = build_call(msg.get("entity_id"), msg.get("action"), msg.get("params", {}))
-        fingerprint = (session.member_id, session.device_id, call.entity_id, call.action, call.dedupe_params())
+        fingerprint = (
+            session.member_id,
+            session.device_id,
+            call.entity_id,
+            call.action,
+            call.dedupe_params(),
+        )
         self._store.check_session(session)
         if (previous := self._executed.get(command_id)) is not None:
             if previous.fingerprint != fingerprint:
@@ -446,9 +456,12 @@ class CommandExecutor:
         if challenge is None and self._sensitive(call, lookup):
             return "state_changed"
         service_data = dict(call.data)
-        if call.domain == "alarm_control_panel" and "code" not in service_data:
-            if stored_code := self._alarm_codes.get(call.entity_id):
-                service_data["code"] = stored_code
+        if (
+            call.domain == "alarm_control_panel"
+            and "code" not in service_data
+            and (stored_code := self._alarm_codes.get(call.entity_id))
+        ):
+            service_data["code"] = stored_code
         task = self._hass.async_create_task(
             self._hass.services.async_call(
                 call.domain, call.service, service_data, blocking=True, context=Context()

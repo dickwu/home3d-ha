@@ -346,7 +346,9 @@ class TunnelClient:
 
     async def _send_audit(self, ws: aiohttp.ClientWebSocketResponse) -> None:
         if rows := self._engine.audit.take():
-            await ws.send_str(json_dumps({"type": "audit.batch", "rows": rows, "suppressed": self._engine.audit.suppressed}))
+            await ws.send_str(
+                json_dumps({"type": "audit.batch", "rows": rows, "suppressed": self._engine.audit.suppressed})
+            )
 
     def _state_rows(self, entity_ids: Iterable[str]) -> Iterator[str]:
         """Only what somebody may see leaves the home, even if the backend asks for more."""

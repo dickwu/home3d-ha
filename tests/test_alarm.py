@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+
 import pytest
 from app_sim import Refused
 from homeassistant.core import ServiceCall
@@ -10,7 +11,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.home3d.events import event_severity, is_logged
 
-from .conftest import OWNER, PANEL, RESIDENT, member, members, rows
+from .conftest import RESIDENT, member, members, rows
 
 pytestmark = pytest.mark.usefixtures("phase2")
 
@@ -86,10 +87,20 @@ async def test_alarm_events_and_severity(hass, start) -> None:
     rig = await start(policy_members=_alarm_policy())
     hass.states.async_set(ALARM_ID, "pending")
     ev1 = (await rig.backend.wait("event.batch", timeout=2))["events"][-1]
-    assert (ev1["entity_id"], ev1["previous"], ev1["state"], ev1.get("severity")) == (ALARM_ID, "armed_away", "pending", "high")
+    assert (ev1["entity_id"], ev1["previous"], ev1["state"], ev1.get("severity")) == (
+        ALARM_ID,
+        "armed_away",
+        "pending",
+        "high",
+    )
     hass.states.async_set(ALARM_ID, "triggered")
     ev2 = (await rig.backend.wait("event.batch", timeout=2))["events"][-1]
-    assert (ev2["entity_id"], ev2["previous"], ev2["state"], ev2.get("severity")) == (ALARM_ID, "pending", "triggered", "critical")
+    assert (ev2["entity_id"], ev2["previous"], ev2["state"], ev2.get("severity")) == (
+        ALARM_ID,
+        "pending",
+        "triggered",
+        "critical",
+    )
     hass.states.async_set(ALARM_ID, "disarmed")
     ev3 = (await rig.backend.wait("event.batch", timeout=2))["events"][-1]
     assert (ev3["entity_id"], ev3["previous"], ev3["state"]) == (ALARM_ID, "triggered", "disarmed")
@@ -135,7 +146,13 @@ async def test_alarm_disarm_and_mode_change_require_approval_and_redact_code(has
     # Approved disarm passes code transiently to HA, never logs or audits it
     with caplog.at_level(logging.DEBUG):
         ch = await owner_conn.stepup(ALARM_ID, "disarm")
-        res = await owner_conn.submit(ALARM_ID, "disarm", {"code": secret_pin}, command_id=ch["command_id"], approval=owner_conn.approve(ch))
+        res = await owner_conn.submit(
+            ALARM_ID,
+            "disarm",
+            {"code": secret_pin},
+            command_id=ch["command_id"],
+            approval=owner_conn.approve(ch),
+        )
     assert res["status"] == "done"
     assert [(c.domain, c.service, dict(c.data)) for c in calls] == [
         ("alarm_control_panel", "alarm_disarm", {"entity_id": ALARM_ID, "code": secret_pin}),
@@ -148,7 +165,9 @@ async def test_alarm_disarm_and_mode_change_require_approval_and_redact_code(has
 
     # Mode change from armed_away -> armed_home works with approval
     ch2 = await owner_conn.stepup(ALARM_ID, "arm_home")
-    res2 = await owner_conn.submit(ALARM_ID, "arm_home", {}, command_id=ch2["command_id"], approval=owner_conn.approve(ch2))
+    res2 = await owner_conn.submit(
+        ALARM_ID, "arm_home", {}, command_id=ch2["command_id"], approval=owner_conn.approve(ch2)
+    )
     assert res2["status"] == "done"
     assert calls[-1].service == "alarm_arm_home"
 
@@ -159,7 +178,8 @@ async def test_alarm_disarm_and_mode_change_require_approval_and_redact_code(has
 
 
 async def test_alarm_option_b_plugin_stored_pin_and_audit(hass, start, caplog) -> None:
-    import base64, json
+    import base64
+    import json
     calls: list[ServiceCall] = []
     _setup_alarm(hass, calls, state="armed_away")
     stored_pin = "731904"
@@ -179,7 +199,9 @@ async def test_alarm_option_b_plugin_stored_pin_and_audit(hass, start, caplog) -
     # Approved disarm with NO code in command injects stored PIN only at HA service call time
     with caplog.at_level(logging.DEBUG):
         ch = await owner_conn.stepup(ALARM_ID, "disarm")
-        res = await owner_conn.submit(ALARM_ID, "disarm", {}, command_id=ch["command_id"], approval=owner_conn.approve(ch))
+        res = await owner_conn.submit(
+            ALARM_ID, "disarm", {}, command_id=ch["command_id"], approval=owner_conn.approve(ch)
+        )
     assert res["status"] == "done"
     assert [(c.domain, c.service, dict(c.data)) for c in calls] == [
         ("alarm_control_panel", "alarm_disarm", {"entity_id": ALARM_ID, "code": stored_pin}),
@@ -195,14 +217,26 @@ async def test_alarm_option_b_plugin_stored_pin_and_audit(hass, start, caplog) -
     with caplog.at_level(logging.DEBUG):
         out = await hass.config_entries.options.async_configure(
             flow["flow_id"],
-            {"share_presence": False, "alarm_panel": ALARM_ID, "alarm_code": new_pin, "clear_alarm_code": False},
+            {
+                "share_presence": False,
+                "alarm_panel": ALARM_ID,
+                "alarm_code": new_pin,
+                "clear_alarm_code": False,
+            },
         )
     assert out["type"] == "create_entry"
     await hass.async_block_till_done()
     assert rig.entry.options["alarm_codes"] == {ALARM_ID: new_pin}
     assert new_pin not in caplog.text
-    audit_bodies = [json.loads(base64.urlsafe_b64decode(r["b"] + "==")) for r in rig.entry.runtime_data.engine.audit.rows]
-    assert any(b["kind"] == "alarm.code_source_changed" and b["entity_id"] == ALARM_ID and b["code_source"] == "plugin" for b in audit_bodies)
+    audit_bodies = [
+        json.loads(base64.urlsafe_b64decode(r["b"] + "==")) for r in rig.entry.runtime_data.engine.audit.rows
+    ]
+    assert any(
+        b["kind"] == "alarm.code_source_changed"
+        and b["entity_id"] == ALARM_ID
+        and b["code_source"] == "plugin"
+        for b in audit_bodies
+    )
     assert new_pin not in str(audit_bodies)
 
     # Clearing stored PIN removes it and records audit entry back to "user"
@@ -214,5 +248,10 @@ async def test_alarm_option_b_plugin_stored_pin_and_audit(hass, start, caplog) -
     assert out2["type"] == "create_entry"
     await hass.async_block_till_done()
     assert "alarm_codes" not in rig.entry.options
-    audit_bodies2 = [json.loads(base64.urlsafe_b64decode(r["b"] + "==")) for r in rig.entry.runtime_data.engine.audit.rows]
-    assert any(b["kind"] == "alarm.code_source_changed" and b["entity_id"] == ALARM_ID and b["code_source"] == "user" for b in audit_bodies2)
+    audit_bodies2 = [
+        json.loads(base64.urlsafe_b64decode(r["b"] + "==")) for r in rig.entry.runtime_data.engine.audit.rows
+    ]
+    assert any(
+        b["kind"] == "alarm.code_source_changed" and b["entity_id"] == ALARM_ID and b["code_source"] == "user"
+        for b in audit_bodies2
+    )

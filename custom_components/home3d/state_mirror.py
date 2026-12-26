@@ -30,7 +30,17 @@ from .policy import DENIED_ATTRIBUTES
 _LOGGER = logging.getLogger(__name__)
 
 DOMAINS = frozenset(
-    {"light", "switch", "input_boolean", "climate", "cover", "lock", "alarm_control_panel", "sensor", "binary_sensor"}
+    {
+        "light",
+        "switch",
+        "input_boolean",
+        "climate",
+        "cover",
+        "lock",
+        "alarm_control_panel",
+        "sensor",
+        "binary_sensor",
+    }
 )
 PRESENCE_DOMAINS = frozenset({"camera", "person", "device_tracker"})  # only with the option on
 GUARDED_COVERS = frozenset({"garage", "gate", "door"})
@@ -171,7 +181,14 @@ class Listener(Protocol):
 
 
 class StateMirror:
-    def __init__(self, hass: HomeAssistant, listener: Listener, *, presence: bool, alarm_code_entities: Iterable[str] = ()) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        listener: Listener,
+        *,
+        presence: bool,
+        alarm_code_entities: Iterable[str] = (),
+    ) -> None:
         self._hass = hass
         self._listener = listener
         self._domains = DOMAINS | PRESENCE_DOMAINS if presence else DOMAINS
@@ -303,7 +320,11 @@ class StateMirror:
 
     @callback
     def _async_entity(
-        self, entry: er.RegistryEntry, state: State | None, areas: Mapping[str, AreaInfo], floors: Mapping[str, FloorInfo]
+        self,
+        entry: er.RegistryEntry,
+        state: State | None,
+        areas: Mapping[str, AreaInfo],
+        floors: Mapping[str, FloorInfo],
     ) -> EntityInfo:
         # HA's own rule: entity, else its device, else the parent of a child device.
         area = areas.get(er.async_get_effective_area_id(self._hass, entry) or "")

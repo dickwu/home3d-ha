@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import time
+
 import pytest
-from app_sim import Refused
 from homeassistant.helpers import area_registry as ar, floor_registry as fr
 
 from custom_components.home3d.policy import PolicyStore, TrustedClock
 from custom_components.home3d.signing import SignatureError
 from custom_components.home3d.trust import BackendTrust
 
-from .conftest import OWNER, RESIDENT, member, members, rows
+from .conftest import RESIDENT, member
 
 pytestmark = pytest.mark.usefixtures("phase2")
 
@@ -34,7 +34,12 @@ def test_plugin_floor_check_hides_mismatched_and_allows_exception() -> None:
     )
     table = {
         "light.suite": {"level": "control", "attrs": ["brightness"], "ha_floor_id": "b1", "exception": False},
-        "lock.front_door": {"level": "view", "attrs": ["friendly_name"], "ha_floor_id": "1f", "exception": True},
+        "lock.front_door": {
+            "level": "view",
+            "attrs": ["friendly_name"],
+            "ha_floor_id": "1f",
+            "exception": True,
+        },
         "light.bedroom": {"level": "view", "attrs": ["brightness"]},
     }
     store.apply_policy(server.policy(1, {RESIDENT: member("tenant", "resident", table)}))
@@ -67,7 +72,9 @@ async def test_stepup_challenge_includes_floor_name(hass, start) -> None:
     f1 = floors.async_create("1F", level=0)
     areas = ar.async_get(hass)
     rig = await start()
-    entry = next((a for a in areas.async_list_areas() if a.id == rig.engine.mirror.catalog["lock.front"].area_id), None)
+    entry = next(
+        (a for a in areas.async_list_areas() if a.id == rig.engine.mirror.catalog["lock.front"].area_id), None
+    )
     if entry is not None:
         areas.async_update(entry.id, floor_id=f1.floor_id)
     else:
