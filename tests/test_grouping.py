@@ -84,11 +84,24 @@ async def test_device_move_and_entity_only_override(hass, rig):
     assert dr.async_get(hass).async_get(device.id).area_id == area.id
     assert entities.async_get("light.kitchen").area_id is None
     assert entity(await rig.backend.wait("registry.sync"), "light.hidden")["room_at_ms"] == body["at_ms"]
+    # A direct entity area equal to the device area is still an override.
+    entities.async_update_entity("light.kitchen", area_id=area.id)
+    rig.last = await rig.backend.wait("registry.sync")
+    row = entity(rig.last, "light.kitchen")
+    assert row["entity_only"] is True and row["ha_device_id"] == device.id
+    assert (await submit(rig, command(rig)))["error"] == "not_visible"
+    tag = command(rig, "tags", add=["Kitchen"], remove=[])
+    assert (await submit(rig, tag))["status"] == "applied"
+    await rig.backend.wait("registry.sync")
     hall = ar.async_get(hass).async_get_area_by_name("Hall")
     change = command(rig, ha_device_id=None, room={"ha_area_id": hall.id, "name": "Old Hall"})
     assert (await submit(rig, change))["status"] == "applied"
     assert entities.async_get("light.kitchen").area_id == hall.id
     assert dr.async_get(hass).async_get(device.id).area_id == area.id
+    await rig.backend.wait("registry.sync")
+    dr.async_get(hass).async_update_device(device.id, area_id=hall.id)
+    after = entity(await rig.backend.wait("registry.sync"), "light.kitchen")
+    assert after["room_at_ms"] == change["at_ms"] and after["tags_at_ms"] == tag["at_ms"]
 
 
 async def test_entity_tag_delta_and_late_delivery(hass, rig):

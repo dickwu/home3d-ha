@@ -130,6 +130,9 @@ class RegistryWriter:
         stamp = info.room if field == "room" else info.tags
         if stamp and stamp[0] > body["at_ms"]:
             return "superseded"
+        expected = None if field == "room" and info.entity_only else info.device_id
+        if "ha_device_id" not in body or body["ha_device_id"] != expected:
+            raise SignatureError("not_visible")
         mutate = _move if field == "room" else _label
         self.mirror.async_grouping_write(
             entity_id, field, body["at_ms"], lambda: mutate(self.hass, entry, body)

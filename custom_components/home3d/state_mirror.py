@@ -87,6 +87,7 @@ class EntityInfo:
     device_area_id: str | None = None
     labels: tuple[str, ...] = ()
     entity_labels: tuple[str, ...] = ()
+    entity_only: bool = False
     room: Stamp | None = None
     tags: Stamp | None = None
 
@@ -96,6 +97,10 @@ class EntityInfo:
             "device_class": self.device_class, "ha_area_id": self.area_id,
             "ha_device_id": self.device_id,
         }
+        # A direct HA override must keep its entity target even if optional
+        # grouping hints have to be dropped to fit the frame.
+        if self.entity_only:
+            row["entity_only"] = True
         if grouping and self.device_area_id and self.device_area_id != self.area_id:
             row["ha_device_area_id"] = self.device_area_id
         if grouping and self.labels:
@@ -399,7 +404,7 @@ class StateMirror:
 
         def stamp(key: str, old: Stamp | None) -> Stamp | None:
             candidates = [self._changes.get((key, entry.entity_id))]
-            if device:
+            if device and (key != "room" or entry.area_id is None):
                 candidates.append(self._changes.get((key, device.id)))
                 if isinstance(device, dr.ChildDeviceEntry) and key == "room" and not device.area_id:
                     candidates.append(self._changes.get((key, device.parent_device_id)))
@@ -423,6 +428,7 @@ class StateMirror:
             device_area_id=device_area if device_area in areas else None,
             labels=tuple(sorted(names)[:32]),
             entity_labels=tuple(sorted(own_names)[:32]),
+            entity_only=bool(entry.device_id and entry.area_id),
             room=stamp("room", previous.room if previous else None),
             tags=stamp("tags", previous.tags if previous else None),
             device_class=_reported_class(entry, state, classes),
