@@ -284,3 +284,26 @@ is informational. No URL, state, access token or command travels in the payload.
 The sender must authorize the recipient before building a payload. A notification
 may outlive membership or a pin. On open, require the current home, visible
 floor, authorized entity and matching pin before focusing it. Never run a command.
+
+### Grouping registry synchronization
+
+The authenticated tunnel accepts `grouping.execute` with a backend envelope
+`command` signed under `home3d.grouping.v1`. The signed body binds `link_id`,
+`tunnel_epoch`, `policy_epoch`, `actor` (owner/admin membership), `device_id`
+(App installation), `command_id` (stable across retries), `at_ms` (Unix ms),
+`expires_at` (Unix seconds, two-minute queue lifetime) and `field`.
+
+- `pull` requests a fresh full registry even when the digest is unchanged.
+- `room` and `tags` also bind `uid`, `entity_id` and nullable `ha_device_id`.
+  A room carries `room: {name, ha_area_id, floor_name, ha_floor_id}`. IDs and
+  floor name may be null. Resolve by ID then name before creating missing entries.
+  Tags carry `add` and `remove` arrays of entity label names. Keep inherited labels.
+- Reply on the current tunnel with `grouping.result`, `command_id`, `status`
+  (applied, rejected or superseded) and optional safe `error`. Replays return
+  the previous result. Expired commands must never mutate HA.
+
+Registry entities may include `entity_labels` (direct names only, empty when
+cleared), `room_at_ms`, `tags_at_ms`, `room_actor` and `tags_actor` (HA user
+IDs when supplied). Compare room and tags independently. Echo the originating
+timestamp for App writes so a delayed echo cannot undo a more recent edit.
+The effective area in registry.sync remains authoritative for authorization.

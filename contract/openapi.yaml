@@ -693,11 +693,15 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
     put:
       tags: [homes]
-      summary: "Owner or admin replaces one entity override or renames one group"
+      summary: "Owner or admin edits grouping or requests a full HA refresh"
       description: |
         A null or omitted name restores the automatic title. A null or omitted group_id
         on a device restores automatic placement. Hidden only affects the home list.
-        Tags replace the previous custom tags, leaving HA labels and inferred tags intact.
+        Set field to room, tags or hidden to preserve concurrent edits to other fields.
+        Without field the entire override is replaced. A concrete room writes the
+        device area (entity area for standalone entities). Tag deltas change entity
+        labels only. Automatic placement, loose categories, hiding and aliases stay local.
+        Send pull=true alone to request a registry snapshot. Watch sync_log for completion.
         Names and tags are trimmed, and duplicate tags are folded in input order.
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/GroupingChange'}}}}
       responses:
@@ -1341,6 +1345,11 @@ components:
     GroupingChange:
       oneOf:
         - type: object
+          required: [pull]
+          additionalProperties: false
+          properties:
+            pull: {const: true}
+        - type: object
           required: [group_id]
           additionalProperties: false
           properties:
@@ -1352,11 +1361,28 @@ components:
               required: [entity_id]
               properties:
                 entity_id: {type: string}
+                field: {enum: [room, tags, hidden]}
           unevaluatedProperties: false
     HomeGrouping:
       type: object
       required: [names, devices]
       properties:
+        sync_log:
+          type: array
+          description: Owner/admin only, latest changes first. Timestamps use Unix milliseconds.
+          items:
+            type: object
+            required: [id, side, actor, field, detail, at_ms, status]
+            properties:
+              id: {type: string}
+              side: {enum: [app, ha]}
+              actor: {type: string}
+              field: {enum: [room, tags, pull, area, floor, entity, device, label]}
+              entity_id: {type: [string, 'null']}
+              detail: {type: string}
+              at_ms: {type: integer, format: int64}
+              status: {enum: [pending, applied, rejected, superseded]}
+              error: {type: [string, 'null']}
         names:
           type: object
           description: |
