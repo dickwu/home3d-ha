@@ -325,10 +325,12 @@ class StateMirror:
         self._async_schedule_refresh()
 
     @callback
-    def async_refresh_now(self) -> None:
+    def async_refresh_now(self, *, pending_only: bool = False) -> None:
         """Full pull, or flush the debounce window before a conflict check."""
         if self._refresh_unsub:
             self._refresh_unsub()
+        elif pending_only:
+            return
         self._async_refresh()
 
     @callback

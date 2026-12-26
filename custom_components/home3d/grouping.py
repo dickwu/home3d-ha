@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -115,14 +116,16 @@ class RegistryWriter:
             except Exception as exc:
                 _LOGGER.exception("Home3D registry backup failed, refusing grouping change")
                 raise SignatureError("backup_failed") from exc
-        self.mirror.async_refresh_now()
+        self.mirror.async_refresh_now(pending_only=body["field"] != "pull")
 
     async def async_apply(self, body: dict[str, Any]) -> str:
         # The worker rechecks the current policy after async_prepare. Nothing
         # below yields between checking the live target and performing the write.
         field = body["field"]
         entity_id = body["entity_id"]
-        self.mirror.async_refresh_now()
+        self.mirror.async_refresh_now(pending_only=True)
+        if time.time() >= body["expires_at"]:
+            raise SignatureError("expired")
         info = self.mirror.catalog.get(entity_id)
         entry = er.async_get(self.hass).async_get(entity_id)
         if not info or not entry or info.uid != body.get("uid") or entry.id != info.uid:

@@ -193,3 +193,30 @@ async def test_ha_refusal_has_safe_replayable_error(hass, rig, monkeypatch):
     assert result == {"type": "grouping.result", "command_id": body["command_id"],
                       "status": "rejected", "error": "registry_rejected"}
     assert await submit(rig, body) == result
+
+
+async def test_policy_changes_during_backup_allow_retry_only_after_new_policy(hass, rig, monkeypatch):
+    from custom_components.home3d.registry_backup import RegistryBackup
+
+    original = RegistryBackup.async_ensure
+
+    async def change_policy(self):
+        await original(self)
+        policy = rig.backend.policy(6, members())
+        await rig.backend.send({"type": "policy.push", "policy": policy})
+        await rig.backend.wait("policy.applied", policy_epoch=6)
+
+    body = command(rig)
+    with monkeypatch.context() as context:
+        context.setattr(RegistryBackup, "async_ensure", change_policy)
+        assert (await submit(rig, body))["error"] == "stale_policy"
+    assert not ar.async_get(hass).async_get_area_by_name("Dining")
+    body["policy_epoch"] = 6
+    assert (await submit(rig, body))["status"] == "applied"
+
+
+async def test_revoked_device_cannot_change_grouping(hass, rig):
+    revocations = rig.backend.revocations(1, [rig.owner.device_id], [])
+    await rig.backend.send({"type": "revocations.push", "revocations": revocations})
+    assert (await submit(rig, command(rig)))["error"] == "revoked"
+    assert not Path(hass.config.path("home3d-backups")).exists()

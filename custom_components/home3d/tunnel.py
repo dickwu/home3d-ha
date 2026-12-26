@@ -566,7 +566,7 @@ class TunnelClient:
         engine = self._engine
         store = engine.store
         now = store.clock.now()
-        if not engine.remote_access or body["tunnel_epoch"] != self._epoch:
+        if not engine.remote_access:
             raise SignatureError("forbidden")
         if body["expires_at"] <= now:
             raise SignatureError("expired")
@@ -591,6 +591,8 @@ class TunnelClient:
     async def _run_grouping(self, body: dict[str, Any]) -> None:
         async with self._grouping_lock:
             engine = self._engine
+            if body["tunnel_epoch"] != self._epoch:
+                return
             command_id = body["command_id"]
             now = engine.store.clock.now()
             self.grouping_results = {
@@ -612,6 +614,10 @@ class TunnelClient:
                 await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(
                     self._grouping.async_prepare(body), engine.hass.loop
                 ))
+                # A disconnect during the backup has no terminal outcome. Let
+                # the backend sign the same request again for the next epoch.
+                if body["tunnel_epoch"] != self._epoch:
+                    return
                 self._authorize_grouping(body)
                 if body["field"] == "pull":
                     # Even an unchanged revision must cross the tunnel again.
