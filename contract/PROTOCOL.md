@@ -198,9 +198,12 @@ with the change `link.unfreeze` **[signed]**; the next login is then accepted wh
   The tunnel stays up. The backend forgets all states and tells apps `home.status {online: false, reason: "remote_access_off"}`. Left out = on.
 - The backend reads at most 50 frames a second from a plugin, 500 at once, and counts every 16 KB of a frame as one more. Faster senders wait.
 - **registry.sync** `{revision, floors: [{ha_floor_id, name, level}], areas: [{ha_area_id, name, ha_floor_id}], entities: [{uid, entity_id, name,
-  device_class, ha_area_id, ha_device_id, members?}]}`. `uid` is the entity registry ID and survives a rename. `ha_area_id` is the **effective** area
-  (`async_get_effective_area_id`). `members` lists the entity IDs of a group and is absent otherwise. Sent after every login and at most 1 s after a change in the
-  entity, device, area or floor registry. `revision` increases by one per change. Not acknowledged within 10 s → sent again (the full, current registry).
+  device_class, ha_area_id, ha_device_id, ha_device_area_id?, labels?, members?}]}`. `uid` is the entity registry ID and survives a rename. `ha_area_id` is the **effective** area
+  (`async_get_effective_area_id`) for permissions. Optional `ha_device_area_id` is the device's area for grouping when it differs.
+  Optional `labels` lists up to 32 distinct entity and device label names (200 characters each). Missing fields clear previous values.
+  App sync entities expose `device_area_id` only for areas already visible to the member. Shared entities omit both grouping fields.
+  `members` lists the entity IDs of a group and is absent otherwise. Sent after every login and at most 1 s after a change in the
+  entity, device, area, floor or label registry. `revision` increases by one per change. Not acknowledged within 10 s → sent again (the full, current registry).
 - Only entities in the registry (with a `unique_id`) are sent, in the domains `light switch input_boolean climate cover lock alarm_control_panel sensor binary_sensor`.
   `camera person device_tracker` only when the plugin option is on (default off). ≤ 5,000 entities, 200 areas, 50 floors.
 - **watch.set** lives 90 s and is renewed every 30 s. `resend: true` = send current values of all watched entities; false = only of newly watched
@@ -281,3 +284,29 @@ is informational. No URL, state, access token or command travels in the payload.
 The sender must authorize the recipient before building a payload. A notification
 may outlive membership or a pin. On open, require the current home, visible
 floor, authorized entity and matching pin before focusing it. Never run a command.
+
+### Grouping registry synchronization
+
+The authenticated tunnel accepts `grouping.execute` with a backend envelope
+`command` signed under `home3d.grouping.v1`. The signed body binds `link_id`,
+`tunnel_epoch`, `policy_epoch`, `actor` (owner/admin membership), `device_id`
+(App installation), `command_id` (stable across retries), `at_ms` (Unix ms),
+`expires_at` (Unix seconds, two-minute queue lifetime) and `field`.
+
+- `pull` requests a fresh full registry even when the digest is unchanged.
+- `room` and `tags` also bind `uid`, `entity_id` and nullable `ha_device_id`.
+  A room carries `room: {name, ha_area_id, floor_name, ha_floor_id}`. IDs and
+  floor name may be null. An explicit ID must still exist. When no ID is supplied,
+  resolve by name before creating missing entries.
+  Tags carry `add` and `remove` arrays of entity label names. Keep inherited labels.
+- Reply on the current tunnel with `grouping.result`, `command_id`, `status`
+  (applied, rejected or superseded) and optional safe `error` code (1–64 lowercase letters or underscores). Replays return
+  the previous result. Expired commands must never mutate HA.
+
+Registry entities with a direct area override on a linked device set `entity_only: true`.
+Their room command carries a null `ha_device_id` to leave siblings alone.
+Registry entities may include `entity_labels` (direct names only, empty when
+cleared), `room_at_ms`, `tags_at_ms`, `room_actor` and `tags_actor` (HA user
+IDs when supplied). Compare room and tags independently. Echo the originating
+timestamp for App writes so a delayed echo cannot undo a more recent edit.
+The effective area in registry.sync remains authoritative for authorization.

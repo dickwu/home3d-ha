@@ -681,6 +681,37 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '412': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/grouping:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [homes]
+      summary: "Read shared device list settings visible to the current member"
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/HomeGrouping'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    put:
+      tags: [homes]
+      summary: "Owner or admin edits grouping or requests a full HA refresh"
+      description: |
+        A null or omitted name restores the automatic title. A null or omitted group_id
+        on a device restores automatic placement. Hidden only affects the home list.
+        Set field to room, tags or hidden to preserve concurrent edits to other fields.
+        Without field the entire override is replaced. A concrete room writes the
+        device area (entity area for standalone or explicitly placed entities). Tag deltas change entity
+        labels only. Automatic placement, loose categories, hiding and aliases stay local.
+        Send pull=true alone to request a registry snapshot. Watch sync_log for completion.
+        Names and tags are trimmed, and duplicate tags are folded in input order.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/GroupingChange'}}}}
+      responses:
+        '200': {description: Updated settings, content: {application/json: {schema: {$ref: '#/components/schemas/HomeGrouping'}}}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/sync:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
@@ -1284,7 +1315,88 @@ components:
         lookout_sides: {type: [array, 'null'], items: {type: string, enum: [front, right, back, left]}}
     FloorPatch: {type: object, properties: {name: {type: string, minLength: 1, maxLength: 40}, elevation_m: {type: number}, ceiling_height_m: {type: [number, 'null']}, basement_exposure: {type: [string, 'null'], enum: [full_underground, semi_underground, walkout_exposed, null]}, grade_offset_m: {type: [number, 'null']}, exposed_sides: {type: [array, 'null'], items: {type: string, enum: [front, right, back, left]}}, lookout_sides: {type: [array, 'null'], items: {type: string, enum: [front, right, back, left]}}}}
     FloorOrder: {type: object, required: [main_floor_id, floor_ids], properties: {main_floor_id: {type: string}, floor_ids: {type: array, items: {type: string}, description: Every level floor of the home, top first}}}
-    Sync: {type: object, required: [cursor], description: See fixtures/sync.json, properties: {cursor: {type: string}, unchanged: {type: boolean}}}
+    Sync:
+      type: object
+      required: [cursor]
+      description: See fixtures/sync.json. An unchanged response contains only cursor and unchanged.
+      properties:
+        cursor: {type: string}
+        unchanged: {type: boolean}
+        grouping: {$ref: '#/components/schemas/HomeGrouping'}
+        room_placements:
+          type: object
+          description: Visible entity IDs mapped to the published room containing their pin. A linked room uses its area group ID.
+          additionalProperties:
+            type: object
+            required: [id, name, floor_id]
+            properties:
+              id: {type: string}
+              name: {type: string}
+              floor_id: {type: string}
+    GroupingDevice:
+      type: object
+      required: [hidden, tags]
+      properties:
+        group_id:
+          type: [string, 'null']
+          description: 'area:<area_id>, room:<floor_id>:<room_id>, loose:<category>, or null for automatic placement'
+          minLength: 1
+          maxLength: 512
+        hidden: {type: boolean}
+        tags: {type: array, maxItems: 32, items: {type: string, minLength: 1, maxLength: 64}}
+    GroupingChange:
+      oneOf:
+        - type: object
+          required: [pull]
+          additionalProperties: false
+          properties:
+            pull: {const: true}
+        - type: object
+          required: [group_id]
+          additionalProperties: false
+          properties:
+            group_id: {type: string, minLength: 1, maxLength: 512}
+            name: {type: [string, 'null'], minLength: 1, maxLength: 64}
+        - allOf:
+            - {$ref: '#/components/schemas/GroupingDevice'}
+            - type: object
+              required: [entity_id]
+              properties:
+                entity_id: {type: string}
+                field: {enum: [room, tags, hidden]}
+          unevaluatedProperties: false
+    HomeGrouping:
+      type: object
+      required: [names, devices]
+      properties:
+        sync_log:
+          type: array
+          description: Owner/admin only, latest changes first. Timestamps use Unix milliseconds.
+          items:
+            type: object
+            required: [id, side, actor, field, detail, at_ms, status]
+            properties:
+              id: {type: string}
+              side: {enum: [app, ha]}
+              actor: {type: string}
+              field: {enum: [room, tags, pull, area, floor, entity, device, label]}
+              entity_id: {type: [string, 'null']}
+              detail: {type: string}
+              at_ms: {type: integer, format: int64}
+              status: {enum: [pending, applied, rejected, superseded]}
+              error: {type: [string, 'null']}
+        names:
+          type: object
+          description: |
+            Visible group IDs to display aliases. Supported keys are area:<area_id>,
+            room:<floor_id>:<room_id>, loose:<category>, type:<category>, tag:<category>,
+            label:<HA label or custom tag> and shared. Categories are light, switch,
+            opening, lock, security, camera, sensor, climate, media, energy, vehicle and other.
+          additionalProperties: {type: string}
+        devices:
+          type: object
+          description: Visible entity IDs to overrides. Storage follows the registry UID across HA renames.
+          additionalProperties: {$ref: '#/components/schemas/GroupingDevice'}
     Events: {type: object, required: [events], properties: {events: {type: array, items: {type: object, required: [event_id, entity_id, kind, state, ts]}}, next_before: {type: [number, 'null']}}}
     Prefs: {type: object, description: Free-form JSON object up to 16 KiB}
     FloorObjects:

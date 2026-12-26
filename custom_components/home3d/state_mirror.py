@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -19,6 +19,7 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
     floor_registry as fr,
+    label_registry as lr,
 )
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.json import json_dumps
@@ -46,6 +47,7 @@ PRESENCE_DOMAINS = frozenset({"camera", "person", "device_tracker"})  # only wit
 GUARDED_COVERS = frozenset({"garage", "gate", "door"})
 GROUP_ATTRIBUTES = ("entity_id", "group_entities")
 MAX_NAME = 200
+type Stamp = tuple[int, str | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,18 +79,40 @@ class EntityInfo:
     device_id: str | None
     device_class: str | None
     members: tuple[str, ...] | None
-    # For the plugin only: not sent, so no reason for a new revision
+    # Fields with compare=False are local and do not trigger a new revision.
     area: str = field(compare=False)
     device_classes: frozenset[str] = field(compare=False)
     ha_floor_id: str | None = field(default=None, compare=False)
     floor: str | None = field(default=None, compare=False)
+    device_area_id: str | None = None
+    labels: tuple[str, ...] = ()
+    entity_labels: tuple[str, ...] = ()
+    entity_only: bool = False
+    room: Stamp | None = None
+    tags: Stamp | None = None
 
-    def row(self) -> dict[str, Any]:
+    def row(self, *, grouping: bool = True) -> dict[str, Any]:
         row: dict[str, Any] = {
             "uid": self.uid, "entity_id": self.entity_id, "name": self.name,
             "device_class": self.device_class, "ha_area_id": self.area_id,
             "ha_device_id": self.device_id,
         }
+        # A direct HA override must keep its entity target even if optional
+        # grouping hints have to be dropped to fit the frame.
+        if self.entity_only:
+            row["entity_only"] = True
+        if grouping and self.device_area_id and self.device_area_id != self.area_id:
+            row["ha_device_area_id"] = self.device_area_id
+        if grouping and self.labels:
+            row["labels"] = list(self.labels)
+        if grouping:
+            # [] also clears labels removed while the integration was unloaded.
+            row["entity_labels"] = list(self.entity_labels)
+            for key, stamp in (("room", self.room), ("tags", self.tags)):
+                if stamp:
+                    row[f"{key}_at_ms"] = stamp[0]
+                    if stamp[1]:
+                        row[f"{key}_actor"] = stamp[1]
         if self.members is not None:
             row["members"] = list(self.members)
         return row
@@ -102,6 +126,16 @@ class Registry:
     floors: tuple[FloorInfo, ...]
     areas: tuple[AreaInfo, ...]
     entities: tuple[EntityInfo, ...]
+
+    def field_times(self) -> dict[str, Any]:
+        """Keep event times across restarts only while the corresponding values match."""
+        return {
+            e.uid: {
+                "area_id": e.area_id, "entity_only": e.entity_only, "room": e.room,
+                "entity_labels": list(e.entity_labels), "tags": e.tags,
+            }
+            for e in self.entities if e.room or e.tags
+        }
 
     def same_content(self, other: Registry) -> bool:
         return (self.floors, self.areas, self.entities) == (
@@ -198,6 +232,11 @@ class StateMirror:
         self._refresh_unsub: CALLBACK_TYPE | None = None
         self._lock = threading.Lock()
         self._dirty: set[str] = set()
+        # Per-field event times, captured before coalescing the registry refresh.
+        self._changes: dict[tuple[str, str], Stamp] = {}
+        self._app_stamp: Stamp | None = None
+        self.saved_times: dict[str, Any] = {}
+        self._previous: dict[str, EntityInfo] = {}
         self._states: dict[str, State] = {}
         self._next_revision = 1
         self._left_out: tuple[int, ...] = (0, 0, 0)
@@ -225,6 +264,7 @@ class StateMirror:
             bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._async_registry_changed),
             bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self._async_registry_changed),
             bus.async_listen(fr.EVENT_FLOOR_REGISTRY_UPDATED, self._async_registry_changed),
+            bus.async_listen(lr.EVENT_LABEL_REGISTRY_UPDATED, self._async_registry_changed),
         ]
 
     @callback
@@ -270,8 +310,42 @@ class StateMirror:
             self._async_schedule_refresh()
 
     @callback
-    def _async_registry_changed(self, _event: Event[Any]) -> None:
+    def _async_registry_changed(self, event: Event[Any]) -> None:
+        data = event.data
+        stamp = self._app_stamp or (int(event.time_fired_timestamp * 1000), event.context.user_id)
+        if data["action"] == "update":
+            if event.event_type == lr.EVENT_LABEL_REGISTRY_UPDATED:
+                self._changes["label", data["label_id"]] = stamp
+            elif event.event_type in (er.EVENT_ENTITY_REGISTRY_UPDATED, dr.EVENT_DEVICE_REGISTRY_UPDATED):
+                key = data.get("entity_id") or data["device_id"]
+                if "area_id" in data["changes"] or "device_id" in data["changes"]:
+                    self._changes["room", key] = stamp
+                if event.event_type == er.EVENT_ENTITY_REGISTRY_UPDATED and "labels" in data["changes"]:
+                    self._changes["tags", key] = stamp
         self._async_schedule_refresh()
+
+    @callback
+    def async_refresh_now(self, *, pending_only: bool = False) -> None:
+        """Full pull, or flush the debounce window before a conflict check."""
+        if self._refresh_unsub:
+            self._refresh_unsub()
+        elif pending_only:
+            return
+        self._async_refresh()
+
+    @callback
+    def async_grouping_write(
+        self, entity_id: str, field_name: str, at_ms: int, write: Callable[[], None]
+    ) -> None:
+        # HA fires registry callbacks synchronously. Keep the original App
+        # timestamp even for siblings inheriting the same physical device area.
+        self._app_stamp = (at_ms, None)
+        try:
+            write()
+            self._changes[field_name, entity_id] = self._app_stamp
+        finally:
+            self._app_stamp = None
+            self.async_refresh_now()
 
     @callback
     def _async_schedule_refresh(self) -> None:
@@ -316,6 +390,9 @@ class StateMirror:
         self._warn_left_out(
             len(all_floors) - len(floors), len(all_areas) - len(areas), entities_left_out
         )
+        self._previous = {e.uid: e for e in catalog.values()}
+        self.saved_times.clear()
+        self._changes.clear()
         self._async_install(floors, areas, catalog, states)
 
     @callback
@@ -328,6 +405,38 @@ class StateMirror:
     ) -> EntityInfo:
         # HA's own rule: entity, else its device, else the parent of a child device.
         area = areas.get(er.async_get_effective_area_id(self._hass, entry) or "")
+        # Grouping prefers the device area. Never replace the area used for floor checks.
+        device = dr.async_get(self._hass).async_get(entry.device_id) if entry.device_id else None
+        device_area = dr.async_get_effective_area_id(self._hass, device) if device else None
+        label_ids = entry.labels | device.labels if device else entry.labels
+        labels = lr.async_get(self._hass)
+        names = {label.name[:MAX_NAME] for key in label_ids if (label := labels.async_get_label(key))}
+        own_names = {
+            label.name[:MAX_NAME] for key in entry.labels if (label := labels.async_get_label(key))
+        }
+        direct = tuple(sorted(own_names)[:32])
+        entity_only = bool(entry.device_id and entry.area_id)
+        area_id = area.area_id if area else None
+        previous = self._previous.get(entry.id)
+        room = previous.room if previous else None
+        tags = previous.tags if previous else None
+        if saved := self.saved_times.get(entry.id):
+            if saved["room"] and saved["area_id"] == area_id and saved["entity_only"] == entity_only:
+                room = tuple(saved["room"])
+            if saved["tags"] and tuple(saved["entity_labels"]) == direct:
+                tags = tuple(saved["tags"])
+
+        # Inherited device labels are display hints. Their edits must never
+        # invalidate a queued change to the entity's own labels.
+        room_events = [self._changes.get(("room", entry.entity_id))]
+        if device and entry.area_id is None:
+            room_events.append(self._changes.get(("room", device.id)))
+            if isinstance(device, dr.ChildDeviceEntry) and not device.area_id:
+                room_events.append(self._changes.get(("room", device.parent_device_id)))
+        tag_events = [self._changes.get(("tags", entry.entity_id))]
+        if previous and previous.entity_labels != direct:
+            tag_events.extend(self._changes.get(("label", label_id)) for label_id in entry.labels)
+
         name = er.async_get_full_entity_name(self._hass, entry)
         members = _group_members(state.attributes) if state else None
         if members is None and (state is None or state.state in NO_STATE):
@@ -338,9 +447,15 @@ class StateMirror:
             entity_id=entry.entity_id,
             uid=entry.id,
             name=(name or entry.entity_id.partition(".")[2].replace("_", " "))[:MAX_NAME],
-            area_id=area.area_id if area else None,
+            area_id=area_id,
             area=area.name if area else "",
             device_id=entry.device_id,
+            device_area_id=device_area if device_area in areas else None,
+            labels=tuple(sorted(names)[:32]),
+            entity_labels=direct,
+            entity_only=entity_only,
+            room=max((v for v in room_events if v), key=lambda v: v[0], default=room),
+            tags=max((v for v in tag_events if v), key=lambda v: v[0], default=tags),
             device_class=_reported_class(entry, state, classes),
             device_classes=classes,
             members=members,

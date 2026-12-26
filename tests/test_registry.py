@@ -11,7 +11,9 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
     floor_registry as fr,
+    label_registry as lr,
 )
+from homeassistant.helpers.json import json_dumps
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.home3d.const import MAX_AREAS, MAX_FLOORS
@@ -46,6 +48,7 @@ async def test_first_sync(hass, rig) -> None:
     assert entity(rig.last, "cover.garage") == {
         "uid": er.async_get(hass).async_get("cover.garage").id, "entity_id": "cover.garage",
         "name": "Garage", "device_class": "garage", "ha_area_id": hall, "ha_device_id": None,
+        "entity_labels": [],
     }
     ids = {e["entity_id"] for e in rig.last["entities"]}
     assert ids == {
@@ -108,7 +111,46 @@ async def test_effective_area(hass, rig) -> None:
     devices.async_update_child_device(child.id, area_id=garden.id)
     assert entity(await changed(rig), "switch.outlet")["ha_area_id"] == garden.id
     entities.async_update_entity(outlet.entity_id, area_id=garage.id)
-    assert entity(await changed(rig), "switch.outlet")["ha_area_id"] == garage.id
+    row = entity(await changed(rig), "switch.outlet")
+    assert (row["ha_area_id"], row["ha_device_area_id"]) == (garage.id, garden.id)
+    assert row["room_at_ms"] > 0 and "tags_at_ms" not in row
+
+
+async def test_device_and_entity_label_names_follow_registry_changes(hass, rig) -> None:
+    devices, labels = dr.async_get(hass), lr.async_get(hass)
+    entry = MockConfigEntry(domain="test")
+    entry.add_to_hass(hass)
+    device = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("test", "lamp")})
+    main, night = labels.async_create("Main"), labels.async_create("Night")
+    devices.async_update_device(device.id, labels={main.label_id})
+    er.async_get(hass).async_update_entity(
+        "light.kitchen", device_id=device.id, labels={main.label_id, night.label_id}
+    )
+    row = entity(await changed(rig), "light.kitchen")
+    assert row["labels"] == row["entity_labels"] == ["Main", "Night"]
+    before = row["tags_at_ms"]
+    labels.async_update(night.label_id, name="夜灯")
+    row = entity(await changed(rig), "light.kitchen")
+    assert row["labels"] == ["Main", "夜灯"]
+    assert row["tags_at_ms"] > before
+    er.async_get(hass).async_update_entity("light.kitchen", labels={night.label_id})
+    row = entity(await changed(rig), "light.kitchen")
+    assert row["entity_labels"] == ["夜灯"] and row["labels"] == ["Main", "夜灯"]
+    labels.async_delete(main.label_id)
+    labels.async_delete(night.label_id)
+    row = entity(await changed(rig), "light.kitchen")
+    assert "labels" not in row and row["entity_labels"] == []
+
+
+async def test_labels_do_not_displace_devices_when_registry_is_full(hass, rig, monkeypatch) -> None:
+    before = rig.last["entities"]
+    budget = len(json_dumps(rig.last).encode()) + 150
+    monkeypatch.setattr("custom_components.home3d.tunnel.REGISTRY_BYTES", budget)
+    label = lr.async_get(hass).async_create("夜" * 180)
+    er.async_get(hass).async_update_entity("light.kitchen", labels={label.label_id})
+    assert (await changed(rig))["entities"] == [
+        {key: value for key, value in row.items() if key != "entity_labels"} for row in before
+    ]
 
 
 async def test_rename_keeps_the_uid(hass, rig) -> None:
@@ -207,3 +249,23 @@ async def test_presence_option(hass, start) -> None:
     second = {e["entity_id"] for e in (await rig.backend.wait("registry.sync"))["entities"]}
     assert second == first | {"person.someone"}
     assert "button.homelink" not in second
+
+
+async def test_direct_field_times_survive_rename_and_reload(hass, rig):
+    entities, devices = er.async_get(hass), dr.async_get(hass)
+    entry = MockConfigEntry(domain="test")
+    entry.add_to_hass(hass)
+    device = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("test", "clock")})
+    label = lr.async_get(hass).async_create("Direct")
+    entities.async_update_entity("light.kitchen", device_id=device.id, labels={label.label_id})
+    first = entity(await changed(rig), "light.kitchen")
+    inherited = lr.async_get(hass).async_create("Inherited")
+    devices.async_update_device(device.id, labels={inherited.label_id})
+    entities.async_update_entity("light.kitchen", new_entity_id="light.renamed")
+    second = entity(await changed(rig), "light.renamed")
+    assert second["labels"] == ["Direct", "Inherited"] and second["entity_labels"] == ["Direct"]
+    assert second["tags_at_ms"] == first["tags_at_ms"]
+    assert second["room_at_ms"] == first["room_at_ms"]
+    await reload(rig)
+    third = entity(await rig.backend.wait("registry.sync"), "light.renamed")
+    assert third == second
