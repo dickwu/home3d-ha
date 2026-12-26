@@ -3,14 +3,10 @@ title = "home3d-ha gitleaks config"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Allow Python cryptography Ed25519 type names"
+[allowlist]
+description = "Public type names and the generated OpenAPI SHA-256 entry"
+regexTarget = "line"
 regexes = [
   '''ed25519.Ed25519PrivateKey''',
-]
-
-[[allowlists]]
-description = "Allow SHA-256 contract sync checksums"
-paths = [
-  '''^contract/SYNC_SOURCE.json$''',
+  '''^\s*"openapi\.yaml": "[a-f0-9]{64}",?\s*$''',
 ]
