@@ -158,6 +158,23 @@ async def test_rename_keeps_the_uid(hass, rig) -> None:
     er.async_get(hass).async_update_entity("lock.front", new_entity_id="lock.main", name="Main door")
     row = entity(await changed(rig), "lock.main")
     assert (row["uid"], row["name"]) == (uid, "Main door")
+    assert row["name_at_ms"] > 0 and "room_at_ms" not in row and "tags_at_ms" not in row
+
+
+async def test_entity_name_clock_survives_restart_and_reset(hass, rig) -> None:
+    entities = er.async_get(hass)
+    entity_id = "light.kitchen"
+    name = "灯" * 255
+    entities.async_update_entity(entity_id, name=name)
+    row = entity(await changed(rig), entity_id)
+    assert row["name"] == name
+    await reload(rig)
+    rig.last = await rig.backend.wait("registry.sync")
+    assert entity(rig.last, entity_id) == row
+    entities.async_update_entity(entity_id, name=None)
+    reset = entity(await changed(rig), entity_id)
+    assert reset["name"] == "Kitchen"
+    assert reset["name_at_ms"] > row["name_at_ms"]
 
 
 async def test_group_members(hass, rig) -> None:

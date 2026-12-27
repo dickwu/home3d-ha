@@ -47,6 +47,7 @@ PRESENCE_DOMAINS = frozenset({"camera", "person", "device_tracker"})  # only wit
 GUARDED_COVERS = frozenset({"garage", "gate", "door"})
 GROUP_ATTRIBUTES = ("entity_id", "group_entities")
 MAX_NAME = 200
+MAX_ENTITY_NAME = 255
 type Stamp = tuple[int, str | None]
 
 
@@ -90,6 +91,7 @@ class EntityInfo:
     entity_only: bool = False
     room: Stamp | None = None
     tags: Stamp | None = None
+    name_stamp: Stamp | None = None
 
     def row(self, *, grouping: bool = True) -> dict[str, Any]:
         row: dict[str, Any] = {
@@ -108,7 +110,7 @@ class EntityInfo:
         if grouping:
             # [] also clears labels removed while the integration was unloaded.
             row["entity_labels"] = list(self.entity_labels)
-            for key, stamp in (("room", self.room), ("tags", self.tags)):
+            for key, stamp in (("room", self.room), ("tags", self.tags), ("name", self.name_stamp)):
                 if stamp:
                     row[f"{key}_at_ms"] = stamp[0]
                     if stamp[1]:
@@ -133,8 +135,9 @@ class Registry:
             e.uid: {
                 "area_id": e.area_id, "entity_only": e.entity_only, "room": e.room,
                 "entity_labels": list(e.entity_labels), "tags": e.tags,
+                "name": e.name, "name_stamp": e.name_stamp,
             }
-            for e in self.entities if e.room or e.tags
+            for e in self.entities if e.room or e.tags or e.name_stamp
         }
 
     def same_content(self, other: Registry) -> bool:
@@ -322,6 +325,10 @@ class StateMirror:
                     self._changes["room", key] = stamp
                 if event.event_type == er.EVENT_ENTITY_REGISTRY_UPDATED and "labels" in data["changes"]:
                     self._changes["tags", key] = stamp
+                if "name" in data["changes"] and event.event_type == er.EVENT_ENTITY_REGISTRY_UPDATED:
+                    self._changes["name", key] = stamp
+                elif {"original_name", "name", "name_by_user"} & data["changes"].keys():
+                    self._changes["computed_name", key] = stamp
         self._async_schedule_refresh()
 
     @callback
@@ -418,6 +425,9 @@ class StateMirror:
         entity_only = bool(entry.device_id and entry.area_id)
         area_id = area.area_id if area else None
         previous = self._previous.get(entry.id)
+        full_name = er.async_get_full_entity_name(self._hass, entry)
+        name = (full_name or entry.entity_id.partition(".")[2].replace("_", " "))[:MAX_ENTITY_NAME]
+        name_stamp = previous.name_stamp if previous else None
         room = previous.room if previous else None
         tags = previous.tags if previous else None
         if saved := self.saved_times.get(entry.id):
@@ -425,6 +435,8 @@ class StateMirror:
                 room = tuple(saved["room"])
             if saved["tags"] and tuple(saved["entity_labels"]) == direct:
                 tags = tuple(saved["tags"])
+            if saved.get("name_stamp") and saved["name"] == name:
+                name_stamp = tuple(saved["name_stamp"])
 
         # Inherited device labels are display hints. Their edits must never
         # invalidate a queued change to the entity's own labels.
@@ -437,7 +449,15 @@ class StateMirror:
         if previous and previous.entity_labels != direct:
             tag_events.extend(self._changes.get(("label", label_id)) for label_id in entry.labels)
 
-        name = er.async_get_full_entity_name(self._hass, entry)
+        # Device names can contribute to the effective entity name. Ignore
+        # unrelated edits when the entity doesn't inherit the changed part.
+        name_events = [self._changes.get(("name", entry.entity_id))]
+        if previous and name != previous.name:
+            name_events.append(self._changes.get(("computed_name", entry.entity_id)))
+            if device:
+                name_events.append(self._changes.get(("computed_name", device.id)))
+                if isinstance(device, dr.ChildDeviceEntry):
+                    name_events.append(self._changes.get(("computed_name", device.parent_device_id)))
         members = _group_members(state.attributes) if state else None
         if members is None and (state is None or state.state in NO_STATE):
             known = self.groups.get(entry.id)
@@ -446,7 +466,8 @@ class StateMirror:
         return EntityInfo(
             entity_id=entry.entity_id,
             uid=entry.id,
-            name=(name or entry.entity_id.partition(".")[2].replace("_", " "))[:MAX_NAME],
+            name=name,
+            name_stamp=max((v for v in name_events if v), key=lambda v: v[0], default=name_stamp),
             area_id=area_id,
             area=area.name if area else "",
             device_id=entry.device_id,
