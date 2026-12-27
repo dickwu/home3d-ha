@@ -572,7 +572,7 @@ class TunnelClient:
             raise SignatureError("expired")
         if (
             body["expires_at"] > now + COMMAND_MAX_TTL
-            or body.get("field") not in ("room", "tags", "pull")
+            or body.get("field") not in ("room", "tags", "name", "pull")
             or type(body.get("at_ms")) is not int or not 0 < body["at_ms"] <= body["expires_at"] * 1000
             or not all(isinstance(body.get(k), str) and body[k] for k in ("actor", "device_id"))
         ):

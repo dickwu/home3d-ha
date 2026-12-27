@@ -170,7 +170,7 @@ async def test_remote_disabled_and_rate_limit(hass, rig, monkeypatch):
     await rig.engine.async_set_remote_access(False)
     assert (await submit(rig, command(rig)))["error"] == "forbidden"
     await rig.engine.async_set_remote_access(True)
-    assert (await submit(rig, command(rig)))["error"] == "rate_limited"
+    assert (await submit(rig, command(rig, "name", name="Limited")))["error"] == "rate_limited"
     assert not Path(hass.config.path("home3d-backups")).exists()
 
 
@@ -181,6 +181,9 @@ async def test_backup_failure_blocks_mutations(hass, rig, monkeypatch):
     monkeypatch.setattr("custom_components.home3d.registry_backup._save", fail)
     assert (await submit(rig, command(rig)))["error"] == "backup_failed"
     assert not ar.async_get(hass).async_get_area_by_name("Dining")
+    rename = command(rig, "name", name="Blocked")
+    assert (await submit(rig, rename))["error"] == "backup_failed"
+    assert er.async_get(hass).async_get("light.kitchen").name is None
 
 
 async def test_ha_refusal_has_safe_replayable_error(hass, rig, monkeypatch):
@@ -220,3 +223,60 @@ async def test_revoked_device_cannot_change_grouping(hass, rig):
     await rig.backend.send({"type": "revocations.push", "revocations": revocations})
     assert (await submit(rig, command(rig)))["error"] == "revoked"
     assert not Path(hass.config.path("home3d-backups")).exists()
+
+
+async def test_entity_name_write_reset_and_replay(hass, rig):
+    entity_id = "light.kitchen"
+    entities = er.async_get(hass)
+    original = entity(rig.last, entity_id)
+    body = command(rig, "name", name="玄关灯", actor="admin")
+    result = await submit(rig, body)
+    assert result["status"] == "applied"
+    [backup] = Path(hass.config.path("home3d-backups")).iterdir()
+    saved = json.loads((backup / "core.entity_registry").read_bytes())["data"]
+    assert entity(saved, entity_id)["name"] is None
+    row = entity(await rig.backend.wait("registry.sync"), entity_id)
+    assert row["name"] == entities.async_get(entity_id).name == "玄关灯"
+    assert row["name_at_ms"] == body["at_ms"]
+    assert row["uid"] == original["uid"] and row["ha_area_id"] == original["ha_area_id"]
+    assert "tags_at_ms" not in row and "room_at_ms" not in row
+    reset = command(rig, "name", name=None)
+    assert (await submit(rig, reset))["status"] == "applied"
+    restored = entity(await rig.backend.wait("registry.sync"), entity_id)
+    assert restored["name"] == original["name"] and restored["name_at_ms"] == reset["at_ms"]
+    await reload(rig)
+    await rig.backend.wait("policy.applied")
+    body["tunnel_epoch"] = rig.backend.epoch
+    assert await submit(rig, body) == result
+    assert entities.async_get(entity_id).name is None
+
+
+async def test_ha_name_wins_over_older_rename_only(hass, rig):
+    entities = er.async_get(hass)
+    old = command(rig, "name", name="Too late", at_ms=int(time.time() * 1000) - 1000)
+    entities.async_update_entity("light.kitchen", name="Newer")
+    assert (await submit(rig, old))["status"] == "superseded"
+    row = entity(await rig.backend.wait("registry.sync"), "light.kitchen")
+    assert row["name"] == "Newer" and row["name_at_ms"] > old["at_ms"]
+    tags = command(rig, "tags", add=["Keep"], remove=[], at_ms=old["at_ms"])
+    assert (await submit(rig, tags))["status"] == "applied"
+    after = entity(await rig.backend.wait("registry.sync"), "light.kitchen")
+    assert after["name_at_ms"] == row["name_at_ms"] and after["entity_labels"] == ["Keep"]
+
+
+@pytest.mark.parametrize(("over", "error"), [
+    ({}, "bad_request"),
+    ({"name": ""}, "bad_request"),
+    ({"name": " "}, "bad_request"),
+    ({"name": True}, "bad_request"),
+    ({"name": " test "}, "bad_request"),
+    ({"name": "a\nb"}, "bad_request"),
+    ({"name": "a" * 256}, "bad_request"),
+    ({"name": "a\0b"}, "bad_request"),
+    ({"name": "New", "actor": RESIDENT}, "forbidden"),
+    ({"name": "New", "uid": "replaced"}, "not_visible"),
+])
+async def test_name_requires_an_explicit_valid_override_and_authority(hass, rig, over, error):
+    result = await submit(rig, command(rig, "name", **over))
+    assert result["status"] == "rejected" and result["error"] == error
+    assert er.async_get(hass).async_get("light.kitchen").name is None

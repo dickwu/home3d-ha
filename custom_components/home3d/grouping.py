@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+import unicodedata
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -18,7 +19,7 @@ from homeassistant.helpers import (
 from .const import MAX_AREAS, MAX_FLOORS
 from .registry_backup import RegistryBackup
 from .signing import SignatureError
-from .state_mirror import StateMirror
+from .state_mirror import MAX_ENTITY_NAME, StateMirror
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -101,6 +102,20 @@ def _label(hass: HomeAssistant, entry: er.RegistryEntry, body: dict[str, Any]) -
         er.async_get(hass).async_update_entity(entry.entity_id, labels=ids)
 
 
+@callback
+def _rename(hass: HomeAssistant, entry: er.RegistryEntry, body: dict[str, Any]) -> None:
+    # Only an explicit null removes the override. Missing input must never reset it.
+    if "name" not in body:
+        raise SignatureError("bad_request")
+    name = body["name"]
+    if name is not None:
+        name = _name(name, MAX_ENTITY_NAME)
+        if name != name.strip() or any(unicodedata.category(c) == "Cc" for c in name):
+            raise SignatureError("bad_request")
+    if name != entry.name:
+        er.async_get(hass).async_update_entity(entry.entity_id, name=name)
+
+
 class RegistryWriter:
     """Back up before mutations and re-read the live target after every await."""
 
@@ -130,13 +145,20 @@ class RegistryWriter:
         entry = er.async_get(self.hass).async_get(entity_id)
         if not info or not entry or info.uid != body.get("uid") or entry.id != info.uid:
             raise SignatureError("not_visible")
-        stamp = info.room if field == "room" else info.tags
+        match field:
+            case "room":
+                stamp, mutate = info.room, _move
+            case "tags":
+                stamp, mutate = info.tags, _label
+            case "name":
+                stamp, mutate = info.name_stamp, _rename
+            case _:
+                raise SignatureError("bad_request")
         if stamp and stamp[0] > body["at_ms"]:
             return "superseded"
         expected = None if field == "room" and info.entity_only else info.device_id
         if "ha_device_id" not in body or body["ha_device_id"] != expected:
             raise SignatureError("not_visible")
-        mutate = _move if field == "room" else _label
         self.mirror.async_grouping_write(
             entity_id, field, body["at_ms"], lambda: mutate(self.hass, entry, body)
         )
