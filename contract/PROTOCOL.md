@@ -204,7 +204,8 @@ with the change `link.unfreeze` **[signed]**; the next login is then accepted wh
   App sync entities expose `device_area_id` only for areas already visible to the member. Shared entities omit both grouping fields.
   `members` lists the entity IDs of a group and is absent otherwise. Sent after every login and at most 1 s after a change in the
   entity, device, area, floor or label registry. `revision` increases by one per change. Not acknowledged within 10 s → sent again (the full, current registry).
-- Only entities in the registry (with a `unique_id`) are sent, in the domains `light switch input_boolean climate cover lock alarm_control_panel sensor binary_sensor`.
+- Only entities in the registry (with a `unique_id`) are sent, in the domains `light switch input_boolean climate cover lock alarm_control_panel sensor binary_sensor fan media_player`.
+  `fan` and `media_player` are view-only and send the state string without attributes.
   `camera person device_tracker` only when the plugin option is on (default off). ≤ 5,000 entities, 200 areas, 50 floors.
 - **watch.set** lives 90 s and is renewed every 30 s. `resend: true` = send current values of all watched entities; false = only of newly watched
   ones. States leave the home only for watched entities.
@@ -294,11 +295,14 @@ The authenticated tunnel accepts `grouping.execute` with a backend envelope
 `expires_at` (Unix seconds, two-minute queue lifetime) and `field`.
 
 - `pull` requests a fresh full registry even when the digest is unchanged.
-- `room` and `tags` also bind `uid`, `entity_id` and nullable `ha_device_id`.
+- `room`, `tags` and `name` also bind `uid`, `entity_id` and nullable `ha_device_id`.
   A room carries `room: {name, ha_area_id, floor_name, ha_floor_id}`. IDs and
   floor name may be null. An explicit ID must still exist. When no ID is supplied,
   resolve by name before creating missing entries.
   Tags carry `add` and `remove` arrays of entity label names. Keep inherited labels.
+  The name command carries an explicit `name` (1–255 trimmed characters without
+  control characters, or null to clear the override). Change only the entity
+  registry name and report the effective display name on the next snapshot.
 - Reply on the current tunnel with `grouping.result`, `command_id`, `status`
   (applied, rejected or superseded) and optional safe `error` code (1–64 lowercase letters or underscores). Replays return
   the previous result. Expired commands must never mutate HA.
@@ -306,7 +310,7 @@ The authenticated tunnel accepts `grouping.execute` with a backend envelope
 Registry entities with a direct area override on a linked device set `entity_only: true`.
 Their room command carries a null `ha_device_id` to leave siblings alone.
 Registry entities may include `entity_labels` (direct names only, empty when
-cleared), `room_at_ms`, `tags_at_ms`, `room_actor` and `tags_actor` (HA user
-IDs when supplied). Compare room and tags independently. Echo the originating
+cleared), `room_at_ms`, `tags_at_ms`, `name_at_ms`, `room_actor`, `tags_actor` and `name_actor` (HA user
+IDs when supplied). Compare room, tags and name independently. Echo the originating
 timestamp for App writes so a delayed echo cannot undo a more recent edit.
 The effective area in registry.sync remains authoritative for authorization.

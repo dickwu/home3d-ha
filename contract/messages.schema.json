@@ -214,6 +214,14 @@
           "type": "string",
           "maxLength": 255
         },
+        "name_at_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name_actor": {
+          "type": "string",
+          "maxLength": 255
+        },
         "tags_at_ms": {
           "type": "integer",
           "minimum": 1

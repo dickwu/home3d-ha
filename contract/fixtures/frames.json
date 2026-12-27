@@ -25,7 +25,7 @@
      "floors": [{"ha_floor_id": "ground", "name": "1F", "level": 0}, {"ha_floor_id": "attic", "name": "Attic", "level": null}],
      "areas": [{"ha_area_id": "kitchen", "name": "Kitchen", "ha_floor_id": "ground"}, {"ha_area_id": "yard", "name": "Yard", "ha_floor_id": null}],
      "entities": [
-       {"uid": "a1b2", "entity_id": "light.kitchen", "name": "Kitchen light", "device_class": null, "ha_area_id": "kitchen", "ha_device_id": "d1"},
+       {"uid": "a1b2", "entity_id": "light.kitchen", "name": "Kitchen light", "name_at_ms": 1798070001000, "name_actor": "ha-user", "device_class": null, "ha_area_id": "kitchen", "ha_device_id": "d1"},
        {"uid": "c3d4", "entity_id": "light.all", "name": "All lights", "device_class": null, "ha_area_id": null, "ha_device_id": null, "members": ["light.kitchen"]}]},
     {"type": "state.batch", "states": [{"entity_id": "light.kitchen", "state": "on", "attributes": {"brightness": 128}, "ts": 1798070000.25}]},
     {"type": "event.batch", "events": [{"event_id": "ev_1", "entity_id": "lock.front_door", "uid": "e5f6", "kind": "lock", "state": "unlocked", "previous": "locked", "ts": 1798070000.5}]},

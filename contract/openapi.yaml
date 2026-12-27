@@ -695,12 +695,15 @@ paths:
       tags: [homes]
       summary: "Owner or admin edits grouping or requests a full HA refresh"
       description: |
-        A null or omitted name restores the automatic title. A null or omitted group_id
+        For a group alias, a null or omitted name restores its automatic title. A null or omitted group_id
         on a device restores automatic placement. Hidden only affects the home list.
         Set field to room, tags or hidden to preserve concurrent edits to other fields.
         Without field the entire override is replaced. A concrete room writes the
         device area (entity area for standalone or explicitly placed entities). Tag deltas change entity
         labels only. Automatic placement, loose categories, hiding and aliases stay local.
+        To rename one HA entity send only entity_id, field=name and name. An explicit
+        null restores HA's default. The effective name arrives in the registry sync
+        and is independent of the entity ID, group aliases and physical device name.
         Send pull=true alone to request a registry snapshot. Watch sync_log for completion.
         Names and tags are trimmed, and duplicate tags are folded in input order.
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/GroupingChange'}}}}
@@ -1357,6 +1360,13 @@ components:
           properties:
             group_id: {type: string, minLength: 1, maxLength: 512}
             name: {type: [string, 'null'], minLength: 1, maxLength: 64}
+        - type: object
+          required: [field, entity_id, name]
+          additionalProperties: false
+          properties:
+            field: {const: name}
+            entity_id: {type: string}
+            name: {type: [string, 'null'], minLength: 1, maxLength: 255}
         - allOf:
             - {$ref: '#/components/schemas/GroupingDevice'}
             - type: object
@@ -1379,7 +1389,7 @@ components:
               id: {type: string}
               side: {enum: [app, ha]}
               actor: {type: string}
-              field: {enum: [room, tags, pull, area, floor, entity, device, label]}
+              field: {enum: [room, tags, name, pull, area, floor, entity, device, label]}
               entity_id: {type: [string, 'null']}
               detail: {type: string}
               at_ms: {type: integer, format: int64}
