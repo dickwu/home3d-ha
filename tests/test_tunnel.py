@@ -367,3 +367,23 @@ async def test_link_frozen_while_connected(hass, start, monkeypatch, how) -> Non
     await asyncio.sleep(0.3)
     assert len(rig.backend.proofs) == 1 and not rig.engine.store.connected
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"link_frozen_{rig.entry.entry_id}")
+
+
+@pytest.mark.parametrize(("domain", "active"), [("fan", "on"), ("media_player", "playing")])
+async def test_identify_domains_send_only_watched_state(hass, start, domain, active) -> None:
+    entry = er.async_get(hass).async_get_or_create(domain, "test", "room", suggested_object_id="room")
+    entity_id = entry.entity_id
+    attrs = {"media_title": "Private", "percentage": 50, "entity_picture": "/art"}
+    hass.states.async_set(entity_id, "off", attrs)
+    policy = members()
+    policy[OWNER]["entities"][entity_id] = {"level": "view", "attrs": list(attrs)}
+    rig = await start(policy_members=policy)
+    registry = await rig.backend.wait("registry.sync")
+    assert entity_id in {e["entity_id"] for e in registry["entities"]}
+    await quiet(rig.backend, "state.batch")
+    await watch(rig, entity_id)
+    (before,) = (await rig.backend.wait("state.batch"))["states"]
+    assert before["state"] == "off" and before["attributes"] == {}
+    hass.states.async_set(entity_id, active, attrs)
+    (after,) = (await rig.backend.wait("state.batch"))["states"]
+    assert after["state"] == active and after["attributes"] == {}

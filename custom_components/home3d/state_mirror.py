@@ -30,7 +30,8 @@ from .policy import DENIED_ATTRIBUTES
 
 _LOGGER = logging.getLogger(__name__)
 
-DOMAINS = frozenset(
+STATE_ONLY_DOMAINS = frozenset({"fan", "media_player"})
+DOMAINS = STATE_ONLY_DOMAINS | frozenset(
     {
         "light",
         "switch",
@@ -546,6 +547,10 @@ class StateMirror:
             return None
         row = {"entity_id": entity_id, "state": state.state, "attributes": {},
                "ts": state.last_updated_timestamp}
+        # Identification needs only transitions. In particular never export
+        # titles, playback URLs or artwork, even under an overly broad policy.
+        if _domain(entity_id) in STATE_ONLY_DOMAINS:
+            return json_dumps(row)
         attributes = {
             key: value for key, value in state.attributes.items()
             if key in attrs and key not in DENIED_ATTRIBUTES
