@@ -198,8 +198,9 @@ async def test_member_catalog_detail_and_history(rig, tmp_path):
     }
     (tmp_path / "automations.yaml").write_text(json.dumps([config]))
     hass.states.async_set("automation.night", "on", {"id": "night", "friendly_name": "Night"})
-    hass.states.async_set("automation.other", "off", {"friendly_name": "Hidden light"})
+    hass.states.async_set("automation.hidden_light", "off", {"friendly_name": "Hidden light"})
     listing = (await query(rig, "automation.list"))["data"]["items"]
+    assert "hidden_light" not in str(listing)
     assert len(listing) == 2 and not any(row["editable"] for row in listing)
     assert {row["name"] for row in listing} == {"[redacted]", "Night"}
     item = next(row for row in listing if row["name"] == "Night")

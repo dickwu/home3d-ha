@@ -67,3 +67,20 @@ def test_nested_target_siblings_keys_and_manager_secrets():
     manager = mask_result(data, None)
     assert manager["actions"] == data["actions"]
     assert manager["alarm"] == {"code": "[redacted]", "api_token": "[redacted]"}
+
+
+def test_blueprint_inputs_and_free_form_state_records_are_not_side_channels():
+    config = {
+        "use_blueprint": {
+            "path": "homeassistant/motion_light.yaml",
+            "input": {"motion_sensor": "binary_sensor.private", "expected": "classified"},
+        },
+        "variables": [
+            {"subject": "binary_sensor.private", "attributes": {"kind": "classified"}},
+            {"name": "Secret room", "state": "classified"},
+        ],
+    }
+    masked = mask_result(config, set(), frozenset({"Secret room"}))
+    assert "classified" not in str(masked)
+    assert "binary_sensor.private" not in str(masked)
+    assert masked["use_blueprint"]["path"] == "homeassistant/motion_light.yaml"

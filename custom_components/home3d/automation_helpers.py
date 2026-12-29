@@ -88,7 +88,7 @@ def mask_result(
         if isinstance(value, list):
             return any(map(private_target, value))
         if isinstance(value, dict):
-            return any(private_target(item) for item in value.values())
+            return any(hidden(k) or private_target(v) for k, v in value.items())
         return isinstance(value, str) and hidden(value)
 
     def mask(value: Any) -> Any:
@@ -108,12 +108,22 @@ def mask_result(
                 private_target(record.get(k)) for k in ("entity_id", "device_id", "target")
             ):
                 return {field: _MASK}
+        # Blueprint input keys are author-defined. A hidden selector can have
+        # sibling state values with no recognizable HA field name.
+        if "input" in value and "path" in value and private_target(value["input"]):
+            value = {**value, "input": _MASK}
+        if value.keys() & {"state", "attributes", "from", "to", "above", "below"} and any(
+            isinstance(field, str) and hidden(field) for field in value.values()
+        ):
+            return {"state": _MASK}
         result = {}
         for key, item in value.items():
             if hidden(key):
                 result[_MASK] = _MASK
             elif key.casefold() in _SECRET or key.casefold().endswith(("_password", "_token", "_pin")):
                 result[key] = _MASK
+            elif key == "path" and "input" in value and isinstance(item, str) and item.endswith(".yaml"):
+                result[key] = _MASK if any(name in item.casefold() for name in names) else item
             elif key in ("service", "action") and isinstance(item, str) and _ENTITY.fullmatch(item):
                 # A service type such as light.turn_on is not an entity reference.
                 result[key] = item

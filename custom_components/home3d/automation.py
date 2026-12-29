@@ -172,6 +172,11 @@ class AutomationBridge:
             result = row.summary.copy()
             if visible is not None:
                 result["editable"] = False
+                # An HA-generated object ID often repeats the friendly name.
+                ref = result["entity_id"]
+                slug = ref.partition(".")[2].replace("_", " ")
+                if any(name.casefold().replace("_", " ") in slug for name in names):
+                    result["entity_id"] = f"{ref.partition('.')[0]}.redacted_{result['id'][-16:]}"
                 result["name"] = mask_result({"alias": result["name"]}, visible, names).get(
                     "alias", "[redacted]"
                 )
@@ -220,7 +225,10 @@ class AutomationBridge:
             if entry.domain not in _KINDS:
                 labels.extend(
                     (entry.entity_id, name)
-                    for name in (entry.name, entry.original_name, entry.device_id, entry.id)
+                    for name in (
+                        entry.name, entry.original_name, entry.device_id, entry.id,
+                        *er.async_get_entity_aliases(hass, entry),
+                    )
                 )
         return items, None, labels
 
