@@ -314,3 +314,38 @@ cleared), `room_at_ms`, `tags_at_ms`, `name_at_ms`, `room_actor`, `tags_actor` a
 IDs when supplied). Compare room, tags and name independently. Echo the originating
 timestamp for App writes so a delayed echo cannot undo a more recent edit.
 The effective area in registry.sync remains authoritative for authorization.
+
+### Home Assistant automation bridge (P0)
+
+Only the authenticated tunnel carries these frames. REST under
+`/v1/homes/{home_id}/ha/` derives actor and installation from the session.
+No caller-selected service, transport command, URL or file path. P0 implements
+the capability probe only. Other recognized operations pass their guards and
+return `unsupported_ha` without reading configs or changing HA.
+
+* `automation.query {request_id,member_id,device_id,op,args}`. GET capabilities
+  maps to `capabilities` and reports HA version, support and available helpers.
+  GET automations/scripts/scenes maps to singular `.list` with {} or `.get`
+  with {id}. GET traces maps to trace.list {id} or trace.get {id,run_id}.
+  Other reads are blueprint.list {}, related {entity_id}, device-automations
+  {device_id} (HA device), and POST validate {config} (managers only).
+  Members can see all items and traces. Mask hidden references including names,
+  states and attributes inside configs and traces in HA before returning results.
+* `automation.execute {command}` uses the backend envelope domain
+  `home3d.automation.v1`. Required signed fields are link_id, tunnel_epoch,
+  policy_epoch, actor (member ID), device_id, command_id, op, target (id),
+  base_hash (unquoted If-Match), payload_json (UTF-8 JSON object serialized
+  as a string), payload_hash (b64u SHA-256 of those exact UTF-8 bytes),
+  expires_at (at most 120 seconds away). Optional approval is {nonce,expires_at,sig}.
+  PUT maps to singular .save with the config object, DELETE to .delete,
+  POST to .run or automation.enable/disable. Non-save payload is {}.
+  Require active owner/admin and remote access, serialize, rate limit, deduplicate
+  command_id and recheck authority before dispatch. Never queue offline.
+  Sensitive saves and runs require home3d.approval.v1 with entity_id=target,
+  action=op, member_id=actor and params={base_hash,payload_hash}, using the
+  device approval key and a fresh nonce. Resolve run contents locally or fail closed.
+* `automation.result` echoes exactly one request_id (read) or command_id (write)
+  and exactly one data object or error code. Config limit 256 KiB, depth 20.
+  Errors include bad_request, forbidden, expired, stale_policy, unsupported_ha,
+  confirmation_required, read_only_yaml, validation_failed and version_conflict
+  (HTTP 412). Audit metadata only, never a config, PIN or approval.

@@ -586,6 +586,228 @@
             "type",
             "command"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "automation.query"
+            },
+            "request_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "member_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "device_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "op": {
+              "enum": [
+                "capabilities",
+                "blueprint.list",
+                "related",
+                "device-automations",
+                "trace.list",
+                "trace.get",
+                "validate",
+                "automation.list",
+                "automation.get",
+                "script.list",
+                "script.get",
+                "scene.list",
+                "scene.get"
+              ]
+            },
+            "args": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "member_id",
+            "device_id",
+            "op",
+            "args"
+          ],
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "capabilities",
+                    "blueprint.list",
+                    "automation.list",
+                    "script.list",
+                    "scene.list"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "related"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "entity_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "entity_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "device-automations"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "device_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "device_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "trace.list",
+                    "automation.get",
+                    "script.get",
+                    "scene.get"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "trace.get"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "run_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "run_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "validate"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "config": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "config"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "automation.execute"
+            },
+            "command": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/envelope"
+                },
+                {
+                  "properties": {
+                    "d": {
+                      "const": "home3d.automation.v1"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "command"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -868,6 +1090,65 @@
             "type",
             "command_id",
             "status"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "automation.result"
+            },
+            "request_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "data": {
+              "type": "object"
+            },
+            "error": {
+              "type": "string",
+              "pattern": "^[a-z_]{1,64}$"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "request_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "command_id"
+                  ]
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "data"
+                  ]
+                },
+                {
+                  "required": [
+                    "error"
+                  ]
+                }
+              ]
+            }
           ]
         }
       ]
