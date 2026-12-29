@@ -97,7 +97,7 @@ async def test_member_queries_and_strict_args(rig, monkeypatch):
 
 @pytest.mark.parametrize(("over", "error"), [
     ({"actor": RESIDENT}, "forbidden"),
-    ({"actor": "admin"}, "unsupported_ha"),
+    ({"actor": "admin"}, "not_found"),
     ({"policy_epoch": 4}, "stale_policy"),
     ({"tunnel_epoch": 0}, "stale_epoch"),
     ({"link_id": "another"}, "wrong_link"),
@@ -132,15 +132,15 @@ async def test_sensitive_approval_and_idempotent_retries(rig):
     signed = approved(rig, body)
     assert await submit(rig, signed | {"target": "swapped"}) == "bad_signature"
     assert await submit(rig, signed | {"base_hash": "b" * 64}) == "bad_signature"
-    assert await submit(rig, signed) == "unsupported_ha"
-    assert await submit(rig, signed) == "unsupported_ha"
+    assert await submit(rig, signed) == "not_found"
+    assert await submit(rig, signed) == "not_found"
     assert await submit(rig, signed | {"target": "changed"}) == "replayed"
     assert await submit(rig, approved(rig, command(rig, op="scene.run"))) == "replayed"
     await reload(rig)
     await rig.backend.wait("policy.applied")
     signed["tunnel_epoch"] = rig.backend.epoch
     assert await submit(rig, signed | {"target": "changed"}) == "replayed"
-    assert await submit(rig, signed) == "unsupported_ha"
+    assert await submit(rig, signed) == "not_found"
 
 
 async def test_remote_revocation_wrong_domain_and_limits(rig, monkeypatch):
@@ -154,8 +154,8 @@ async def test_remote_revocation_wrong_domain_and_limits(rig, monkeypatch):
     await rig.engine.async_set_remote_access(True)
     monkeypatch.setattr("custom_components.home3d.automation.WRITES_PER_MINUTE", 1)
     body = command(rig)
-    assert await submit(rig, body) == "unsupported_ha"
-    assert await submit(rig, body) == "unsupported_ha"
+    assert await submit(rig, body) == "not_found"
+    assert await submit(rig, body) == "not_found"
     assert await submit(rig, command(rig)) == "rate_limited"
     revocations = rig.backend.revocations(1, [rig.owner.device_id], [])
     await rig.backend.send({"type": "revocations.push", "revocations": revocations})
@@ -241,3 +241,136 @@ async def test_related_rechecks_visibility_after_search(rig, monkeypatch):
 
     monkeypatch.setattr("custom_components.home3d.automation.async_related_items", search)
     assert (await query(rig, "related", entity_id="light.kitchen"))["error"] == "not_found"
+
+
+async def edit(rig, body):
+    await rig.backend.send({
+        "type": "automation.execute", "command": rig.backend.env(DOMAIN_AUTOMATION, body),
+    })
+    return await rig.backend.wait("automation.result", command_id=body["command_id"])
+
+
+@pytest.fixture
+async def editor(rig, tmp_path):
+    from homeassistant.setup import async_setup_component
+
+    hass = rig.hass
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "configuration.yaml").write_text("automation: !include automations.yaml\n")
+    (tmp_path / "automations.yaml").write_text("[]\n")
+    assert await async_setup_component(hass, "automation", {"automation": []})
+    await hass.async_block_till_done()
+    return rig
+
+
+async def test_editor_lifecycle(editor, tmp_path):
+    rig = editor
+    path = tmp_path / "automations.yaml"
+    config = {"alias": "Fixture", "trigger": [{"platform": "event", "event_type": "p2_fixture"}],
+              "action": [{"service": "light.turn_on", "data": {"extra_key": {"keep": ["x", True]}}}]}
+    create = command(rig, config, target="new_" + "1" * 32, base_hash="0" * 64)
+    first = await edit(rig, create)
+    assert "data" in first, first
+    saved = first["data"]
+    assert saved["config"] == config | {"id": "1" * 32}
+    assert saved["item"]["enabled"]
+    assert (tmp_path / "automations.yaml.home3d.bak").read_text() == "[]\n"
+    assert (await edit(rig, create))["data"] == saved
+    assert (await edit(rig, create | {"command_id": "collision"}))["error"] == "version_conflict"
+    args = {"target": saved["item"]["id"], "base_hash": saved["hash"]}
+    for op, expected in [("disable", False), ("enable", True)]:
+        result = await edit(rig, command(rig, op=f"automation.{op}", **args))
+        assert result["data"]["item"]["enabled"] is expected
+    old = path.read_bytes()
+    bad = saved["config"] | {"trigger": [{"platform": "state", "entity_id": "bad ref"}]}
+    result = await edit(rig, command(rig, bad, **args))
+    assert result["data"]["message"] == "validation_failed"
+    assert result["data"]["issues"][0]["path"].startswith("trigger.0")
+    assert path.read_bytes() == old
+    updated = saved["config"] | {"alias": "Updated"}
+    after = (await edit(rig, command(rig, updated, **args)))["data"]
+    assert after["config"] == updated
+    assert after["hash"] != saved["hash"]
+    stale = (await edit(rig, command(rig, saved["config"], **args)))["data"]
+    assert stale == {"message": "version_conflict", "current": after}
+    args["base_hash"] = after["hash"]
+    assert (await edit(rig, command(rig, op="automation.delete", **args)))["data"] == {}
+    await rig.hass.async_block_till_done()
+    assert (await query(rig, "automation.list", actor=OWNER))["data"]["items"] == []
+    assert "Fixture" not in str(rig.engine.tunnel.automation.results)
+    assert not rig.calls
+
+
+async def test_sensitive_save_keeps_redacted_alarm_code_in_ha(editor, tmp_path):
+    rig = editor
+    config = {"alias": "Alarm", "triggers": [],
+              "actions": [{"action": "alarm_control_panel.alarm_disarm", "data": {"code": "7159"}}]}
+    request = command(rig, config, target="new_" + "2" * 32, base_hash="0" * 64)
+    assert (await edit(rig, request))["error"] == "confirmation_required"
+    signed = approved(rig, request)
+    first = await edit(rig, signed)
+    assert "7159" not in str(first)
+    saved = first["data"]
+    masked = saved["config"] | {"alias": "Alarm updated"}
+    update = command(rig, masked, target=saved["item"]["id"], base_hash=saved["hash"])
+    assert (await edit(rig, update))["error"] == "confirmation_required"
+    assert (await edit(rig, approved(rig, update, nonce="nonce_2")))["data"]["config"] == masked
+    text = (tmp_path / "automations.yaml").read_text()
+    assert "7159" in text and "[redacted]" not in text
+    assert "7159" not in str(rig.engine.tunnel.automation.results)
+    assert not rig.calls
+
+
+async def test_new_editor_default_and_duplicate(editor):
+    rig = editor
+    config = {"alias": "Kitchen", "triggers": [{"trigger": "state", "entity_id": "light.kitchen"}],
+              "conditions": [], "actions": []}
+    validation = await query(rig, "validate", actor=OWNER, config=config)
+    assert validation["data"] == {"issues": [], "sensitive": []}
+    ids = set()
+    for suffix in ("3", "4"):
+        request = command(rig, config, actor="admin", target="new_" + suffix * 32, base_hash="0" * 64)
+        result = await edit(rig, request)
+        saved = result["data"]
+        assert saved["config"] == config | {"id": suffix * 32}
+        ids.add(saved["item"]["id"])
+    assert len(ids) == 2
+    assert not rig.calls
+
+
+async def test_read_only_and_tampered_ids(editor):
+    rig = editor
+    rig.hass.states.async_set("automation.package", "on", {"id": "standalone"})
+    listing = (await query(rig, "automation.list", actor=OWNER))["data"]["items"]
+    item, = listing
+    for op in ("save", "delete", "disable", "enable"):
+        request = command(rig, target=item["id"], op=f"automation.{op}")
+        assert (await edit(rig, request))["error"] == "read_only_yaml"
+    config = {"id": "standalone", "alias": "Changed", "triggers": [], "actions": []}
+    request = command(rig, config, target="new_" + "3" * 32, base_hash="0" * 64)
+    assert (await edit(rig, request))["error"] == "bad_request"
+    assert not rig.calls
+
+
+@pytest.mark.parametrize("race", ["policy", "file"])
+async def test_no_mutation_if_preconditions_change_during_validation(editor, tmp_path, monkeypatch, race):
+    from custom_components.home3d import automation_write
+
+    rig = editor
+    path = tmp_path / "automations.yaml"
+    validate = automation_write.async_validate
+
+    async def during_validation(hass, config):
+        if race == "policy":
+            policy = rig.backend.policy(6, members())
+            await rig.engine._async_on_worker(lambda: rig.engine.store.apply_policy(policy))
+        else:
+            path.write_text("# Edited in HA\n[]\n")
+        return await validate(hass, config)
+
+    monkeypatch.setattr(automation_write, "async_validate", during_validation)
+    config = {"alias": "Fixture", "triggers": [], "actions": []}
+    request = command(rig, config, target="new_" + "1" * 32, base_hash="0" * 64)
+    result = await edit(rig, request)
+    assert result["error"] == ("stale_policy" if race == "policy" else "version_conflict")
+    assert path.read_text() == ("[]\n" if race == "policy" else "# Edited in HA\n[]\n")

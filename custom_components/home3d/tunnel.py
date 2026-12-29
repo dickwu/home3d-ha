@@ -597,13 +597,14 @@ class TunnelClient:
 
     async def _automation_execute(self, body: dict[str, Any], epoch: int | None) -> None:
         try:
-            error = await self.automation.execute(body)
+            result = await self.automation.execute(body)
         except SignatureError as err:
-            error = err.code
+            result = err.code
         except Exception:
-            error = "unsupported_ha"  # never log HA configuration or approval material
+            result = "unsupported_ha"  # never log HA configuration or approval material
         if epoch == self._epoch:
-            self.send({"type": "automation.result", "command_id": body["command_id"], "error": error})
+            field = "error" if isinstance(result, str) else "data"
+            self.send({"type": "automation.result", "command_id": body["command_id"], field: result})
 
     # --- Manager-only registry edits. Never accessible through service commands or LAN. ---
 

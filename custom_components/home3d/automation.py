@@ -15,9 +15,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_dumps
 
 from .automation_catalog import CatalogItem, async_catalog, async_related_items
-from .automation_editor import async_choices, async_validate
+from .automation_editor import MAX_CONFIG, async_choices, async_validate, check_config, check_depth
 from .automation_helpers import capabilities, mask_result, requires_approval
 from .automation_traces import async_timeline
+from .automation_write import async_apply, digest
 from .const import CHALLENGE_TTL, COMMAND_MAX_TTL
 from .policy import ADMIN_ROLES, Session
 from .signing import SignatureError, b64u, verify_approval
@@ -25,8 +26,6 @@ from .signing import SignatureError, b64u, verify_approval
 if TYPE_CHECKING:
     from .engine import Home3DEngine
 
-MAX_CONFIG = 256 * 1024
-MAX_DEPTH = 20
 WRITES_PER_MINUTE = 60
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
@@ -57,26 +56,6 @@ def valid_id(value: Any) -> bool:
     return isinstance(value, str) and _ID.fullmatch(value) is not None
 
 
-def _check_depth(value: Any, depth: int = 1) -> None:
-    if isinstance(value, (dict, list)):
-        if depth > MAX_DEPTH:
-            raise SignatureError("bad_request")
-        for child in value.values() if isinstance(value, dict) else value:
-            _check_depth(child, depth + 1)
-
-
-def _check_config(config: Any) -> None:
-    if not isinstance(config, dict):
-        raise SignatureError("bad_request")
-    _check_depth(config)
-    try:
-        raw = json.dumps(config, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        if len(raw.encode()) > MAX_CONFIG:
-            raise SignatureError("bad_request")
-    except ValueError as err:
-        raise SignatureError("bad_request") from err
-
-
 def _arguments(op: Any, args: Any) -> None:
     if not isinstance(op, str) or not isinstance(args, dict):
         raise SignatureError("bad_request")
@@ -84,7 +63,7 @@ def _arguments(op: Any, args: Any) -> None:
         raise SignatureError("bad_request")
     for key, value in args.items():
         if key == "config":
-            _check_config(value)
+            check_config(value)
         elif key == "entity_id":
             if not isinstance(value, str) or len(value) > 128 or not _ENTITY.fullmatch(value):
                 raise SignatureError("bad_request")
@@ -108,7 +87,7 @@ def _payload(body: dict[str, Any]) -> dict[str, Any]:
         config = json.loads(raw)
     except (ValueError, RecursionError) as err:
         raise SignatureError("bad_request") from err
-    _check_config(config)
+    check_config(config)
     if not body["op"].endswith(".save") and config:
         raise SignatureError("bad_request")
     return config
@@ -158,7 +137,7 @@ class AutomationBridge:
             result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(task, hass.loop))
             if self._member(actor, msg["device_id"])["role"] not in ADMIN_ROLES:
                 raise SignatureError("forbidden")
-            _check_config(result)
+            check_config(result)
             return result
 
         def check_pin() -> None:
@@ -196,13 +175,12 @@ class AutomationBridge:
         if "id" not in args:
             return {"items": [summary(row) for row in items]}
         item, = items
-        _check_depth(item.config)
+        check_depth(item.config)
         config = json.loads(json_dumps(item.config))
-        _check_config(config)
-        canonical = json.dumps(config, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        check_config(config)
         return {
             "item": summary(item),
-            "hash": hashlib.sha256(canonical.encode()).hexdigest(),
+            "hash": digest(config),
             "config": mask_result(config, visible, names),
         }
 
@@ -288,7 +266,7 @@ class AutomationBridge:
         )
         return nonce_hash
 
-    async def execute(self, body: dict[str, Any]) -> str:
+    async def execute(self, body: dict[str, Any]) -> str | dict:
         config = _payload(body)
         self._authorize(body)
         command_id = body["command_id"]
@@ -302,7 +280,19 @@ class AutomationBridge:
             if previous := self.results.get(command_id):
                 if previous[1] != fingerprint:
                     raise SignatureError("replayed")
-                return previous[3]
+                outcome = previous[3]
+                if isinstance(outcome, dict) and "id" in outcome:
+                    # Never persist config or credentials in the retry cache.
+                    data = await self.query({
+                        "type": "automation.query", "request_id": command_id,
+                        "member_id": body["actor"], "device_id": body["device_id"],
+                        "op": "automation.get", "args": {"id": outcome["id"]},
+                    })
+                    self._authorize(body)
+                    if data["hash"] != outcome["hash"]:
+                        return {"message": "version_conflict", "current": data}
+                    return data
+                return outcome
             start = time.monotonic()
             while self._times and self._times[0] <= start - 60:
                 self._times.popleft()
@@ -312,8 +302,34 @@ class AutomationBridge:
             nonce_hash = None
             if requires_approval(body["op"], config) or "approval" in body:
                 nonce_hash = self._approval(body, now)
-            # P0 has no mutation handler. Keep nonce and command ID for the entire retry window.
-            outcome = "unsupported_ha"
+
+            def recheck() -> None:
+                self._authorize(body)
+                if nonce_hash:
+                    self._approval(body, self.engine.store.clock.now())
+
+            async def authorize() -> None:
+                await asyncio.wrap_future(self.engine._on_worker(recheck))
+
+            result: str | dict = "unsupported_ha"
+            if const.__short_version__ in {"2026.11", "2026.12"} and body["op"] in {
+                "automation.save", "automation.delete", "automation.enable", "automation.disable",
+            }:
+                try:
+                    result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(
+                        async_apply(self.engine.hass, body, config, authorize), self.engine.hass.loop
+                    ))
+                except SignatureError as err:
+                    result = err.code
+                except Exception:
+                    result = "unsupported_ha"
+            if isinstance(result, dict) and "item" in result:
+                outcome = {"id": result["item"]["id"], "hash": result["hash"]}
+            elif isinstance(result, dict) and "message" in result:
+                outcome = result["message"]
+            else:
+                outcome = result
             self.results[command_id] = [now + COMMAND_MAX_TTL, fingerprint, nonce_hash, outcome]
             self.engine.persist()
-            return outcome
+            self._authorize(body)
+            return result

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from typing import Any
 
@@ -14,6 +15,29 @@ from homeassistant.helpers import entity_registry as er
 from .automation_adapters import async_device_automations, async_validate_block
 from .automation_helpers import mask_result, sensitive_actions
 from .signing import SignatureError
+
+MAX_CONFIG = 256 * 1024
+MAX_DEPTH = 20
+
+
+def check_depth(value: Any, depth: int = 1) -> None:
+    if isinstance(value, (dict, list)):
+        if depth > MAX_DEPTH:
+            raise SignatureError("bad_request")
+        for child in value.values() if isinstance(value, dict) else value:
+            check_depth(child, depth + 1)
+
+
+def check_config(config: Any) -> None:
+    if not isinstance(config, dict):
+        raise SignatureError("bad_request")
+    check_depth(config)
+    try:
+        raw = json.dumps(config, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if len(raw.encode()) > MAX_CONFIG:
+            raise SignatureError("bad_request")
+    except ValueError as err:
+        raise SignatureError("bad_request") from err
 
 
 def _issue(path, message: str) -> dict[str, str]:
