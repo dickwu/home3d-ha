@@ -18,6 +18,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.json import json_dumps
 
 from . import const
+from .automation import AutomationBridge, valid_id
 from .const import (
     BACKOFF_MAX,
     BACKOFF_MIN,
@@ -42,6 +43,7 @@ from .const import (
 from .grouping import RegistryWriter
 from .policy import ADMIN_ROLES, Session
 from .signing import (
+    DOMAIN_AUTOMATION,
     DOMAIN_COMMAND,
     DOMAIN_CONTACT,
     DOMAIN_GROUPING,
@@ -112,12 +114,17 @@ class TunnelClient:
         self._health_nonce: str | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         self._history: set[asyncio.Task[Any]] = set()
+        self.automation = AutomationBridge(engine)
         self._grouping = RegistryWriter(engine.hass, engine.mirror)
         self._grouping_lock = asyncio.Lock()
         self._grouping_times: deque[float] = deque()
         self.grouping_results: dict[str, list[Any]] = {}
 
     # --- called by the engine (same thread) ----------------------------------------
+
+    @property
+    def epoch(self) -> int | None:
+        return self._epoch
 
     def send(self, msg: dict[str, Any]) -> None:
         if self._epoch is None:
@@ -439,6 +446,23 @@ class TunnelClient:
                     self._query_history(msg)
                 case "stepup.request":
                     self._stepup(msg)
+                case "automation.query":
+                    if not valid_id(msg.get("request_id")):
+                        raise SignatureError("bad_request")
+                    if len(self._tasks) >= MAX_INFLIGHT:
+                        self.send({"type": "automation.result", "request_id": msg["request_id"],
+                                   "error": "rate_limited"})
+                    else:
+                        self._spawn(self._automation_query(msg, self._epoch), self._tasks)
+                case "automation.execute":
+                    body = open_envelope(DOMAIN_AUTOMATION, engine.store.backend_keys, msg.get("command"))
+                    if not valid_id(body.get("command_id")) or msg.keys() != {"type", "command"}:
+                        raise SignatureError("bad_request")
+                    if len(self._tasks) >= MAX_INFLIGHT:
+                        self.send({"type": "automation.result", "command_id": body["command_id"],
+                                   "error": "rate_limited"})
+                    else:
+                        self._spawn(self._automation_execute(body, self._epoch), self._tasks)
                 case "grouping.execute":
                     body = self._open(DOMAIN_GROUPING, msg.get("command"))
                     if len(self._tasks) >= MAX_INFLIGHT:
@@ -559,6 +583,27 @@ class TunnelClient:
             self._error("unavailable", msg["request_id"])
         else:
             self.send({"type": "history.result", "request_id": msg["request_id"], "series": series})
+
+    async def _automation_query(self, msg: dict[str, Any], epoch: int | None) -> None:
+        reply = {"type": "automation.result", "request_id": msg["request_id"]}
+        try:
+            reply["data"] = await self.automation.query(msg)
+        except SignatureError as err:
+            reply["error"] = err.code
+        except Exception:
+            reply["error"] = "unsupported_ha"
+        if epoch == self._epoch:
+            self.send(reply)
+
+    async def _automation_execute(self, body: dict[str, Any], epoch: int | None) -> None:
+        try:
+            error = await self.automation.execute(body)
+        except SignatureError as err:
+            error = err.code
+        except Exception:
+            error = "unsupported_ha"  # never log HA configuration or approval material
+        if epoch == self._epoch:
+            self.send({"type": "automation.result", "command_id": body["command_id"], "error": error})
 
     # --- Manager-only registry edits. Never accessible through service commands or LAN. ---
 

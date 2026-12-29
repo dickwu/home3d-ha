@@ -139,6 +139,7 @@ class Home3DEngine:
         self.remote_access = False if main is None else main.get("remote_access", True)
         self.token = link.get("token")
         self.tunnel = TunnelClient(self, data[CONF_REALTIME_URL])
+        self.tunnel.automation.results = (main or {}).get("automation_results", {})
         self.tunnel.grouping_results = (main or {}).get("grouping_results", {})
         # Higher than any earlier revision even if the last save was lost or a backup was restored:
         # there are fewer changes than seconds.
@@ -303,6 +304,7 @@ class Home3DEngine:
             "store": self.store.as_dict(),
             "remote_access": self.remote_access,
             "groups": self.mirror.groups,
+            "automation_results": self.tunnel.automation.results.copy(),
             "grouping_results": self.tunnel.grouping_results.copy(),
             "grouping_times": self.mirror.registry.field_times(),
             "audit": self.audit.as_dict(),
