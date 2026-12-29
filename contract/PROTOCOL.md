@@ -315,12 +315,12 @@ IDs when supplied). Compare room, tags and name independently. Echo the originat
 timestamp for App writes so a delayed echo cannot undo a more recent edit.
 The effective area in registry.sync remains authoritative for authorization.
 
-### Home Assistant automation bridge (P0)
+### Home Assistant automation bridge
 
 Only the authenticated tunnel carries these frames. REST under
 `/v1/homes/{home_id}/ha/` derives actor and installation from the session.
-No caller-selected service, transport command, URL or file path. P0 implements
-the capability probe only. Other recognized operations pass their guards and
+No caller-selected service, transport command, URL or file path. P1 implements
+the capability probe and the reads specified below. Other recognized operations pass their guards and
 return `unsupported_ha` without reading configs or changing HA.
 
 * `automation.query {request_id,member_id,device_id,op,args}`. GET capabilities
@@ -355,3 +355,20 @@ return `unsupported_ha` without reading configs or changing HA.
   Errors include bad_request, forbidden, expired, stale_policy, unsupported_ha,
   confirmation_required, read_only_yaml, validation_failed and version_conflict
   (HTTP 412). Audit metadata only, never a config, PIN or approval.
+
+#### P1 read results
+
+REST returns the tunnel data object directly (see fixtures/automation.json).
+List and related return HAList. Resolve related in HA using both the visible
+entity and its registry device, deduplicating by item. The entity_id prefix
+identifies the domain. Use the opaque, cross-domain unique id unchanged for
+detail and trace requests. Only automations and scripts have traces.
+Enabled applies to automations. Unavailable metadata is null. editable means
+manager and editor-addressable, always false for YAML-only items. P1 has no
+mutations. HADetail includes the item plus a SHA-256 hex digest of the original
+compact UTF-8 JSON config with sorted keys, before redaction. Render the returned
+JSON as YAML. Redacted values appear as [redacted].
+Trace list returns HARuns newest first. With run_id return HATrace, including
+repeated steps in timestamp order. Times are ISO 8601. Only structural paths,
+timings, status and error flags leave HA. Omit variables, context, error text
+and raw service data. Set truncated when runs or steps were omitted.
