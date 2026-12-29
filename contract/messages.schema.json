@@ -689,18 +689,36 @@
                   ]
                 },
                 "args": {
-                  "type": "object",
-                  "properties": {
-                    "device_id": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "device_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      },
+                      "required": [
+                        "device_id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "entity_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      },
+                      "required": [
+                        "entity_id"
+                      ],
+                      "additionalProperties": false
                     }
-                  },
-                  "required": [
-                    "device_id"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             },

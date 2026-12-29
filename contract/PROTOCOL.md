@@ -372,3 +372,22 @@ Trace list returns HARuns newest first. With run_id return HATrace, including
 repeated steps in timestamp order. Times are ISO 8601. Only structural paths,
 timings, status and error flags leave HA. Omit variables, context, error text
 and raw service data. Set truncated when runs or steps were omitted.
+
+#### P2 automation editor
+
+Only owner/admin may validate, request device trigger choices or mutate.
+GET device-automations accepts exactly one of device_id or entity_id (a pin,
+resolved in HA). Return HADeviceTriggers. Each choice has an insertable
+trigger config and HA capability fields (name, required, optional selector).
+POST validate returns HAValidation, including the backend-computed payload_hash
+of config using the same serialization as save. Show sensitive action names
+and obtain approval for that digest before saving. Issues use zero-based dot
+paths such as triggers.0.entity_id, retaining the input section spelling.
+Create and duplicate use PUT with a fresh target new_<32 lowercase hex digits>,
+64 zeroes as base_hash and no config id. HA assigns the suffix as its file id
+and refuses collisions. Updates use the opaque catalog id and unmodified file id.
+Save, enable and disable return HADetail. Delete returns {}. Never persist
+redaction placeholders. Blueprint-backed automations remain outside this editor.
+For structured failures the tunnel data object is HAEditorError. REST passes
+it through with status 412 (version_conflict, current detail if available)
+or 422 (validation_failed, issues). Bare tunnel errors remain supported.

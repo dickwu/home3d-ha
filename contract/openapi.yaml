@@ -717,22 +717,24 @@ paths:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationSave'}}}}
       responses:
-        '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
+        '200': {description: HA result, content: {application/json: {schema: {$ref: '#/components/schemas/HADetail'}}}}
         '400': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
-        '412': {$ref: '#/components/responses/Error'}
+        '412': {description: Conflict, content: {application/json: {schema: {$ref: '#/components/schemas/HAEditorError'}}}}
+        '422': {description: Invalid, content: {application/json: {schema: {$ref: '#/components/schemas/HAEditorError'}}}}
         '503': {$ref: '#/components/responses/Error'}
     post:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationAction'}}}}
       responses:
-        '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
+        '200': {description: HA result, content: {application/json: {schema: {$ref: '#/components/schemas/HADetail'}}}}
         '400': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
-        '412': {$ref: '#/components/responses/Error'}
+        '412': {description: Conflict, content: {application/json: {schema: {$ref: '#/components/schemas/HAEditorError'}}}}
+        '422': {description: Invalid, content: {application/json: {schema: {$ref: '#/components/schemas/HAEditorError'}}}}
         '503': {$ref: '#/components/responses/Error'}
     delete:
       parameters:
@@ -743,7 +745,8 @@ paths:
         '400': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
-        '412': {$ref: '#/components/responses/Error'}
+        '412': {description: Conflict, content: {application/json: {schema: {$ref: '#/components/schemas/HAEditorError'}}}}
+        '422': {description: Invalid, content: {application/json: {schema: {$ref: '#/components/schemas/HAEditorError'}}}}
         '503': {$ref: '#/components/responses/Error'}
   /v1/homes/{home_id}/ha/scripts:
     parameters:
@@ -889,10 +892,11 @@ paths:
   /v1/homes/{home_id}/ha/device-automations:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
-      - {name: device_id, in: query, required: true, schema: {type: string}}
+      - {name: entity_id, in: query, required: false, schema: {type: string}}
+      - {name: device_id, in: query, required: false, schema: {type: string}}
     get:
       responses:
-        '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
+        '200': {description: HA result, content: {application/json: {schema: {$ref: '#/components/schemas/HADeviceTriggers'}}}}
         '400': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
@@ -903,7 +907,7 @@ paths:
     post:
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [config], properties: {config: {type: object}}, additionalProperties: false}}}}
       responses:
-        '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
+        '200': {description: HA result, content: {application/json: {schema: {$ref: '#/components/schemas/HAValidation'}}}}
         '400': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
@@ -1581,6 +1585,48 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/HAItem'}}
+    HAIssues:
+      type: array
+      items:
+        type: object
+        required: [path, message]
+        properties:
+          path: {type: string}
+          message: {type: string}
+    HAValidation:
+      type: object
+      required: [issues, sensitive, payload_hash]
+      properties:
+        issues: {$ref: '#/components/schemas/HAIssues'}
+        sensitive: {type: array, items: {type: string}}
+        payload_hash: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+    HAEditorError:
+      type: object
+      required: [message]
+      properties:
+        message: {type: string}
+        current: {$ref: '#/components/schemas/HADetail'}
+        issues: {$ref: '#/components/schemas/HAIssues'}
+    HADeviceTriggers:
+      type: object
+      required: [triggers]
+      properties:
+        triggers:
+          type: array
+          items:
+            type: object
+            required: [config, fields]
+            properties:
+              config: {type: object}
+              fields:
+                type: array
+                items:
+                  type: object
+                  required: [name, required]
+                  properties:
+                    name: {type: string}
+                    required: {type: boolean}
+                    selector: {type: object}
     HADetail:
       type: object
       required: [item, config, hash]
