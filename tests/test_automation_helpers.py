@@ -48,3 +48,22 @@ def test_mask_nested_target_and_names_keeps_item_identity():
     assert masked["entity_id"] == "automation.welcome"
     assert masked["config"]["action"] == {"target": "[redacted]"}
     assert "secret room" not in str(masked).lower()
+
+
+def test_nested_target_siblings_keys_and_manager_secrets():
+    data = {
+        "actions": [
+            {"action": "light.turn_on", "target": {"entity_id": "light.hall"}},
+            {"data": {"entity_id": "light.private"}, "attributes": {"state": "classified"}},
+            {"device_id": "abc123", "state": "classified"},
+            {"target": {"entity_id": ["light.hall", "light.private"]}, "brightness": 187},
+        ],
+        "Bedroom": "classified",
+        "alarm": {"code": "1234", "api_token": "4567"},
+    }
+    public = mask_result(data, {"light.hall"}, frozenset({"Bedroom", "abc123"}))
+    assert public["actions"][0] == data["actions"][0]
+    assert not any(v in str(public) for v in ("classified", "Bedroom", "187", "abc123", "1234", "4567"))
+    manager = mask_result(data, None)
+    assert manager["actions"] == data["actions"]
+    assert manager["alarm"] == {"code": "[redacted]", "api_token": "[redacted]"}

@@ -1,4 +1,4 @@
-"""Automation policy hooks. No config or trace is served in P0."""
+"""Automation approval and read redaction policy."""
 
 import re
 from typing import Any
@@ -9,7 +9,10 @@ __all__ = ["capabilities", "mask_result", "requires_approval"]
 
 _ENTITY = re.compile(r"\b[a-z_][a-z0-9_]*\.[a-z0-9_]+\b")
 _MASK = "[redacted]"
-_SECRET = {"code", "password", "token", "access_token", "api_key", "secret"}
+_SECRET = {
+    "code", "pin", "password", "passcode", "token", "access_token", "api_key", "secret",
+    "authorization", "webhook_id", "client_secret", "refresh_token", "private_key",
+}
 _INDIRECT = {"script", "scene", "shell_command", "python_script", "pyscript", "rest_command"}
 _SENSITIVE = {
     "homeassistant.restart", "homeassistant.stop", "homeassistant.turn_on", "homeassistant.toggle",
@@ -67,44 +70,53 @@ def requires_approval(op: str, config: dict) -> bool:
 
 
 def mask_result(
-    data: dict, visible: set[str], hidden_names: frozenset[str] = frozenset()
+    data: dict, visible: set[str] | None, hidden_names: frozenset[str] = frozenset()
 ) -> dict:
-    """Preserve item membership. Redact whole hidden state records, including sibling metadata."""
+    """Mask whole state records. Managers (visible=None) still never receive PINs."""
+    names = {name.casefold() for name in hidden_names if name}
+
     def hidden(text: str) -> bool:
-        return any(
+        if visible is None:
+            return False
+        folded = text.casefold()
+        return any(name in folded for name in names) or any(
             ref not in visible and not ref.startswith(("automation.", "script.", "scene."))
-            for ref in _ENTITY.findall(text)
+            for ref in _ENTITY.findall(folded)
         )
 
-    def hidden_name(text: str) -> bool:
-        folded = text.casefold()
-        return any(name and name.casefold() in folded for name in hidden_names)
+    def private_target(value: Any) -> bool:
+        if isinstance(value, list):
+            return any(map(private_target, value))
+        if isinstance(value, dict):
+            return any(private_target(item) for item in value.values())
+        return isinstance(value, str) and hidden(value)
 
     def mask(value: Any) -> Any:
         if isinstance(value, list):
             return [mask(item) for item in value]
         if isinstance(value, str):
-            return _MASK if hidden(value) or hidden_name(value) else value
+            return _MASK if hidden(value) else value
         if not isinstance(value, dict):
             return value
-        target = value.get("target")
-        if isinstance(target, dict) and "entity_id" in target and hidden(str(target["entity_id"])):
-            # HA actions can put attributes, state and labels beside the target.
-            return {"target": _MASK}
-        refs = value.get("entity_id", [])
-        refs = refs if isinstance(refs, list) else [refs]
-        if any(
-            not isinstance(ref, str)
-            or (ref not in visible and not ref.startswith(("automation.", "scene.", "script.")))
-            for ref in refs
-        ):
-            return {"entity_id": _MASK}
+        for field in ("target", "entity_id", "device_id", "entity", "source_entity", "target_entity"):
+            if field in value and private_target(value[field]):
+                return {field: _MASK}
+        # Legacy service data can also carry the target beside other fields.
+        for field in ("data", "data_template", "event_data"):
+            record = value.get(field)
+            if isinstance(record, dict) and any(
+                private_target(record.get(k)) for k in ("entity_id", "device_id", "target")
+            ):
+                return {field: _MASK}
         result = {}
         for key, item in value.items():
             if hidden(key):
                 result[_MASK] = _MASK
-            elif key.lower() in _SECRET:
+            elif key.casefold() in _SECRET or key.casefold().endswith(("_password", "_token", "_pin")):
                 result[key] = _MASK
+            elif key in ("service", "action") and isinstance(item, str) and _ENTITY.fullmatch(item):
+                # A service type such as light.turn_on is not an entity reference.
+                result[key] = item
             else:
                 result[key] = mask(item)
         return result
