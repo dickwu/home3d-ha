@@ -16,7 +16,9 @@ _SENSITIVE = {
     "hassio.host_reboot", "hassio.host_shutdown", "automation.trigger", "button.press",
     "lock.unlock", "lock.open", "cover.open_cover", "cover.open_cover_tilt",
     "cover.set_cover_position", "cover.set_cover_tilt_position", "cover.toggle", "cover.toggle_tilt",
-    "valve.open_valve", "valve.set_valve_position",
+    "valve.open_valve", "valve.set_valve_position", "valve.toggle",
+    "hassio.addon_restart", "hassio.addon_stop", "hassio.addon_stdin",
+    "homeassistant.reload_all", "mqtt.publish",
 }
 
 
@@ -42,6 +44,9 @@ def requires_approval(op: str, config: dict) -> bool:
                     service in _SENSITIVE
                     or service.partition(".")[0] in _INDIRECT
                     or service.startswith("alarm_control_panel.")
+                    or service.partition(".")[2] in {
+                        "open", "open_garage", "open_gate", "unlock", "restart", "shutdown", "disarm",
+                    }
                     or "{" in service
                 ):
                     return True
@@ -61,18 +66,31 @@ def requires_approval(op: str, config: dict) -> bool:
     return sensitive(config)
 
 
-def mask_result(data: dict, visible: set[str]) -> dict:
+def mask_result(
+    data: dict, visible: set[str], hidden_names: frozenset[str] = frozenset()
+) -> dict:
     """Preserve item membership. Redact whole hidden state records, including sibling metadata."""
     def hidden(text: str) -> bool:
-        return any(ref not in visible for ref in _ENTITY.findall(text))
+        return any(
+            ref not in visible and not ref.startswith(("automation.", "script.", "scene."))
+            for ref in _ENTITY.findall(text)
+        )
+
+    def hidden_name(text: str) -> bool:
+        folded = text.casefold()
+        return any(name and name.casefold() in folded for name in hidden_names)
 
     def mask(value: Any) -> Any:
         if isinstance(value, list):
             return [mask(item) for item in value]
         if isinstance(value, str):
-            return _MASK if hidden(value) else value
+            return _MASK if hidden(value) or hidden_name(value) else value
         if not isinstance(value, dict):
             return value
+        target = value.get("target")
+        if isinstance(target, dict) and "entity_id" in target and hidden(str(target["entity_id"])):
+            # HA actions can put attributes, state and labels beside the target.
+            return {"target": _MASK}
         refs = value.get("entity_id", [])
         refs = refs if isinstance(refs, list) else [refs]
         if any(

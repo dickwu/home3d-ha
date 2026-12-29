@@ -33,3 +33,18 @@ def test_masks_hidden_records_keys_templates_and_secrets_without_filtering_items
     assert result["items"][1]["trace"][1] == {"entity_id": "light.hall", "state": "on"}
     assert all(token not in str(result) for token in ("sensor.private", "987", "Bedroom", "1234"))
     assert private["state"] == 987
+
+
+def test_mask_nested_target_and_names_keeps_item_identity():
+    data = {
+        "entity_id": "automation.welcome",
+        "config": {
+            "alias": "Welcome to the Secret Room",
+            "action": {"target": {"entity_id": ["lock.private"]}, "data": {"state": "unlocked"}},
+        },
+        "trace": [{"name": "SECRET ROOM"}],
+    }
+    masked = mask_result(data, set(), frozenset({"Secret Room"}))
+    assert masked["entity_id"] == "automation.welcome"
+    assert masked["config"]["action"] == {"target": "[redacted]"}
+    assert "secret room" not in str(masked).lower()

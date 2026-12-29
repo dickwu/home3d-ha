@@ -136,7 +136,11 @@ class AutomationBridge:
             raise SignatureError("unsupported_ha")
         data = await asyncio.to_thread(capabilities, self.engine.hass)
         if self._member(actor, msg["device_id"])["role"] not in ADMIN_ROLES:
-            return mask_result(data, set(self.engine.store.visible(actor)))
+            visible = set(self.engine.store.visible(actor))
+            names = frozenset(
+                info.name for ref, info in self.engine.mirror.catalog.items() if ref not in visible
+            )
+            return mask_result(data, visible, names)
         return data
 
     def _authorize(self, body: dict[str, Any]) -> None:
