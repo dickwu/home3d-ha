@@ -15,6 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_dumps
 
 from .automation_catalog import CatalogItem, async_catalog, async_related_items
+from .automation_editor import async_choices, async_validate
 from .automation_helpers import capabilities, mask_result, requires_approval
 from .automation_traces import async_timeline
 from .const import CHALLENGE_TTL, COMMAND_MAX_TTL
@@ -77,7 +78,9 @@ def _check_config(config: Any) -> None:
 
 
 def _arguments(op: Any, args: Any) -> None:
-    if not isinstance(op, str) or not isinstance(args, dict) or _READS.get(op) != args.keys():
+    if not isinstance(op, str) or not isinstance(args, dict):
+        raise SignatureError("bad_request")
+    if _READS.get(op) != args.keys() and not (op == "device-automations" and args.keys() == {"entity_id"}):
         raise SignatureError("bad_request")
     for key, value in args.items():
         if key == "config":
@@ -136,7 +139,7 @@ class AutomationBridge:
         member = self._member(actor, msg["device_id"])
         _arguments(msg["op"], msg["args"])
         manager = member["role"] in ADMIN_ROLES
-        if msg["op"] == "validate" and not manager:
+        if msg["op"] in {"validate", "device-automations"} and not manager:
             raise SignatureError("forbidden")
         op, args = msg["op"], msg["args"]
         hass = self.engine.hass
@@ -145,10 +148,18 @@ class AutomationBridge:
             if self._member(actor, msg["device_id"])["role"] in ADMIN_ROLES:
                 return data
             return mask_result(data, set(self.engine.store.visible(actor)))
-        if op in {"blueprint.list", "device-automations", "validate"}:
+        if op == "blueprint.list":
             raise SignatureError("unsupported_ha")
         if const.__short_version__ not in {"2026.11", "2026.12"}:
             raise SignatureError("unsupported_ha")
+
+        if op in {"validate", "device-automations"}:
+            task = async_validate(hass, args["config"]) if op == "validate" else async_choices(hass, args)
+            result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(task, hass.loop))
+            if self._member(actor, msg["device_id"])["role"] not in ADMIN_ROLES:
+                raise SignatureError("forbidden")
+            _check_config(result)
+            return result
 
         def check_pin() -> None:
             if op == "related" and args["entity_id"] not in self.engine.store.visible(actor):

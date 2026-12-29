@@ -1,0 +1,115 @@
+"""HA event-loop adapters for the automation editor. No transport or policy here."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Any
+
+import probatio
+from homeassistant import const
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+
+from .automation_adapters import async_device_automations, async_validate_block
+from .automation_helpers import mask_result, sensitive_actions
+from .signing import SignatureError
+
+
+def _issue(path, message: str) -> dict[str, str]:
+    return {"path": ".".join(map(str, path)), "message": message[:512]}
+
+
+async def async_validate(hass: HomeAssistant, config: dict) -> dict:
+    """Use the editor's complete validator; never write HA's normalized return value."""
+    from homeassistant.components.automation.config import async_validate_config_item
+
+    issues = []
+    if "use_blueprint" in config:
+        raise SignatureError("read_only_yaml")
+    try:
+        await async_validate_config_item(hass, config.get("id", ""), deepcopy(config))
+    except (probatio.Invalid, HomeAssistantError) as err:
+        if const.MINOR_VERSION == 12:
+            from homeassistant.helpers.validation_errors import validation_errors_as_dicts
+
+            issues = [_issue(e["path"], e["message"]) for e in validation_errors_as_dicts(err)]
+        else:
+            # 2026.11 drops the trigger index in platform validation errors.
+            # Isolate each trigger with validate_config's native block validator.
+            key = "trigger" if "trigger" in config else "triggers"
+            blocks = config.get(key, [])
+            for index, block in enumerate(blocks if isinstance(blocks, list) else [blocks]):
+                try:
+                    await async_validate_block(hass, "triggers", [deepcopy(block)])
+                except (probatio.Invalid, HomeAssistantError) as sub:
+                    path = getattr(sub, "path", [])
+                    if path[:1] == [0]:
+                        path = path[1:]
+                    issues.append(_issue([key, index, *path], getattr(sub, "msg", str(sub))))
+            if not issues:
+                path = list(getattr(err, "path", []))
+                if path and path[0] in ("actions", "triggers", "conditions") and path[0][:-1] in config:
+                    path[0] = path[0][:-1]
+                issues = [_issue(path, getattr(err, "msg", str(err)))]
+    # Some platform validators interpolate submitted values in messages.
+    if mask_result(config, None) != config:
+        for issue in issues:
+            issue["message"] = "Invalid configuration"
+    return {"issues": issues[:100], "sensitive": sensitive_actions(config)}
+
+
+def _fields(fields: list[dict]) -> list[dict]:
+    result = []
+    for field in fields:
+        item: dict[str, Any] = {"name": field["name"], "required": bool(field.get("required"))}
+        if isinstance(field.get("selector"), dict):
+            item["selector"] = field["selector"]
+        elif field.get("type") in {"integer", "float", "boolean", "string", "positive_time_period_dict"}:
+            kind = {"integer": "number", "float": "number", "string": "text",
+                    "positive_time_period_dict": "duration"}.get(field["type"], field["type"])
+            item["selector"] = {kind: {}}
+        result.append(item)
+    return result
+
+
+async def async_choices(hass: HomeAssistant, args: dict[str, str]) -> dict:
+    """Resolve pins locally. Only enumerate device triggers and target-specific suggestions."""
+    from homeassistant.components.device_automation import (
+        DeviceAutomationType,
+        _async_get_device_automation_capabilities,
+    )
+    from homeassistant.components.device_automation.exceptions import DeviceNotFound
+    from homeassistant.components.websocket_api.automation import async_get_triggers_for_target
+    from homeassistant.helpers.trigger import async_get_all_descriptions
+
+    device_id = args.get("device_id")
+    if ref := args.get("entity_id"):
+        entry = er.async_get(hass).async_get(ref)
+        if entry is None and hass.states.get(ref) is None:
+            raise SignatureError("not_found")
+        device_id = entry.device_id if entry else None
+
+    choices = []
+    if device_id:
+        try:
+            triggers = await async_device_automations(hass, "trigger", device_id)
+        except DeviceNotFound as err:
+            raise SignatureError("not_found") from err
+        for trigger in triggers:
+            capabilities = await _async_get_device_automation_capabilities(
+                hass, DeviceAutomationType.TRIGGER, trigger
+            )
+            config = {k: v for k, v in trigger.items() if k != "metadata"}
+            choices.append({"config": config, "fields": _fields(capabilities.get("extra_fields", []))})
+
+    target = {key: [value] for key, value in args.items()}
+    suggestions = await async_get_triggers_for_target(hass, target, True)
+    descriptions = await async_get_all_descriptions(hass)
+    for name in sorted(suggestions):
+        description = descriptions.get(name, {})
+        fields = [{"name": key, **value} for key, value in description.get("fields", {}).items()]
+        options = {field["name"]: field["default"] for field in fields if "default" in field}
+        config = {"trigger": name, "target": target, "options": options}
+        choices.append({"config": config, "fields": _fields(fields)})
+    return mask_result({"triggers": choices}, None)

@@ -18,12 +18,19 @@ type Block = Literal["triggers", "conditions", "actions"]
 # Static import targets only. Lazy loading keeps a changed HA internal from
 # breaking the rest of the integration at startup.
 _HELPERS = {
-    "config": ("components.config.view:_read",),
+    "config": (
+        "components.config.view:_read",
+        "components.config.view:_write",
+        "components.config.automation:EditAutomationConfigView._write_value",
+        "components.automation.config:async_validate_config_item",
+    ),
     "trace": ("components.trace.util:async_get_trace", "components.trace.util:async_list_traces"),
     "search": ("components.search:Searcher.async_search", "helpers.entity:entity_sources"),
     "device_automation": (
         "components.device_automation:async_get_device_automations",
         "components.device_automation:DeviceAutomationType",
+        "components.device_automation:_async_get_device_automation_capabilities",
+        "components.websocket_api.automation:async_get_triggers_for_target",
     ),
     "blueprint": ("components.blueprint.models:DomainBlueprints.async_get_blueprints",),
     "validation": (

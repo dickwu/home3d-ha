@@ -5,7 +5,7 @@ from typing import Any
 
 from .automation_adapters import capabilities
 
-__all__ = ["capabilities", "mask_result", "requires_approval"]
+__all__ = ["capabilities", "mask_result", "requires_approval", "sensitive_actions"]
 
 _ENTITY = re.compile(r"\b[a-z_][a-z0-9_]*\.[a-z0-9_]+\b")
 _MASK = "[redacted]"
@@ -32,13 +32,20 @@ def requires_approval(op: str, config: dict) -> bool:
     if not op.endswith(".save"):
         return False
 
-    def sensitive(value: Any) -> bool:
+    return bool(sensitive_actions(config))
+
+
+def sensitive_actions(config: dict) -> list[str]:
+    """Use the same decision for the confirmation prompt and the signed dispatch."""
+    found: set[str] = set()
+
+    def sensitive(value: Any) -> None:
         if isinstance(value, list):
-            return any(map(sensitive, value))
+            for child in value:
+                sensitive(child)
         if not isinstance(value, dict):
-            return False
-        if value.keys() & {"use_blueprint", "service_template", "scene"}:
-            return True
+            return
+        found.update(value.keys() & {"use_blueprint", "service_template", "scene"})
         for field in ("action", "service"):
             service = value.get(field)
             if isinstance(service, str):
@@ -48,25 +55,25 @@ def requires_approval(op: str, config: dict) -> bool:
                     or service.partition(".")[0] in _INDIRECT
                     or service.startswith("alarm_control_panel.")
                     or service.partition(".")[2] in {
-                        "open", "open_garage", "open_gate", "unlock", "restart", "shutdown", "disarm",
+                        "open", "open_garage", "open_gate", "unlock", "restart", "shutdown", "disarm", "stop",
                     }
                     or "{" in service
                 ):
-                    return True
+                    found.add(service if _ENTITY.fullmatch(service) else "service_template")
         # Device actions, including custom integrations with their own service names.
         if str(value.get("type", "")).lower() in {
             "unlock", "open", "open_cover", "open_gate", "open_garage", "disarm",
             "restart", "stop", "toggle", "press", "set_position",
         } or value.get("domain") == "alarm_control_panel":
-            return True
+            label = f"{value.get('domain', 'device')}.{value.get('type', 'action')}"
+            found.add(label if _ENTITY.fullmatch(label) else "device")
         for key, item in value.items():
             if key.startswith(("lock.", "cover.", "alarm_control_panel.", "valve.")):
-                return True  # Scene state reproduction may actuate this entity.
-            if sensitive(item):
-                return True
-        return False
+                found.add("scene")
+            sensitive(item)
 
-    return sensitive(config)
+    sensitive(config)
+    return sorted(found)
 
 
 def mask_result(

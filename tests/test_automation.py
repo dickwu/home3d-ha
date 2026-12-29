@@ -77,15 +77,17 @@ async def test_member_queries_and_strict_args(rig, monkeypatch):
         assert (await query(rig, op, **args))["error"] == "not_found"
     for op in ("automation.list", "scene.list", "script.list"):
         assert (await query(rig, op))["data"] == {"items": []}
-    for op, args in [("blueprint.list", {}), ("device-automations", {"device_id": "ha_1"})]:
-        assert (await query(rig, op, **args))["error"] == "unsupported_ha"
+    assert (await query(rig, "blueprint.list"))["error"] == "unsupported_ha"
+    assert (await query(rig, "device-automations", device_id="ha_1"))["error"] == "forbidden"
+    assert (await query(rig, "device-automations", actor=OWNER, device_id="ha_1"))["error"] == "not_found"
+    assert (await query(rig, "device-automations", actor=OWNER, entity_id="light.kitchen"))["data"]
     for op, args in [
         ("service.call", {}), ("automation.save", {}), ("automation.get", {"id": "../secret"}),
         ("capabilities", {"path": "/api"}), ("trace.get", {"id": "a"}), ("related", {"entity_id": 1}),
     ]:
         assert (await query(rig, op, **args))["error"] == "bad_request"
     assert (await query(rig, "validate", config={}))["error"] == "forbidden"
-    assert (await query(rig, "validate", actor=OWNER, config={}))["error"] == "unsupported_ha"
+    assert (await query(rig, "validate", actor=OWNER, config={}))["data"]["issues"]
     assert (await query(rig, "capabilities", actor="stranger"))["error"] == "not_member"
     monkeypatch.setattr("custom_components.home3d.automation.capabilities", lambda _: {
         "entity_id": "light.hidden", "state": "secret",
