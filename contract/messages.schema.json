@@ -797,6 +797,10 @@
                   "properties": {
                     "d": {
                       "const": "home3d.automation.v1"
+                    },
+                    "b": {
+                      "type": "string",
+                      "description": "Base64url of the signed automationCommand JSON. Validate after signature verification."
                     }
                   }
                 }
@@ -1606,6 +1610,109 @@
         "user",
         "plugin"
       ]
+    },
+    "automationCommand": {
+      "type": "object",
+      "properties": {
+        "link_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "tunnel_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actor": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "device_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "command_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "op": {
+          "enum": [
+            "automation.save",
+            "automation.delete",
+            "automation.run",
+            "script.save",
+            "script.delete",
+            "script.run",
+            "scene.save",
+            "scene.delete",
+            "scene.run",
+            "automation.enable",
+            "automation.disable"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "base_hash": {
+          "type": "string",
+          "pattern": "^([a-zA-Z0-9_-]{43}|[a-fA-F0-9]{64})$"
+        },
+        "payload_json": {
+          "type": "string",
+          "maxLength": 262144,
+          "contentMediaType": "application/json"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "approval": {
+          "type": "object",
+          "properties": {
+            "nonce": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "expires_at": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sig": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "nonce",
+            "expires_at",
+            "sig"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "link_id",
+        "tunnel_epoch",
+        "policy_epoch",
+        "actor",
+        "device_id",
+        "command_id",
+        "op",
+        "target",
+        "base_hash",
+        "payload_json",
+        "payload_hash",
+        "expires_at"
+      ],
+      "additionalProperties": false
     }
   }
 }

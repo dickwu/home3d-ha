@@ -343,7 +343,13 @@ return `unsupported_ha` without reading configs or changing HA.
   command_id and recheck authority before dispatch. Never queue offline.
   Sensitive saves and runs require home3d.approval.v1 with entity_id=target,
   action=op, member_id=actor and params={base_hash,payload_hash}, using the
-  device approval key and a fresh nonce. Resolve run contents locally or fail closed.
+  enrolled device approval key and a single-use 60-second nonce issued by
+  POST /v1/approvals/challenge. Verify the approval in both backend and HA.
+  Resolve run contents locally or fail closed. In P0 all runs require approval.
+  IDs are 1–128 ASCII letters, digits, underscores or hyphens. If-Match is a
+  quoted SHA-256 digest (43 b64u or 64 hex characters). For approval, hash
+  the compact UTF-8 payload serialized by the backend (serde_json object).
+  The decoded body schema is messages.schema.json#/$defs/automationCommand.
 * `automation.result` echoes exactly one request_id (read) or command_id (write)
   and exactly one data object or error code. Config limit 256 KiB, depth 20.
   Errors include bad_request, forbidden, expired, stale_policy, unsupported_ha,

@@ -715,7 +715,7 @@ paths:
     put:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationSave'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -726,7 +726,7 @@ paths:
     post:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationAction'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -737,7 +737,7 @@ paths:
     delete:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationDelete'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -769,7 +769,7 @@ paths:
     put:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationSave'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -780,7 +780,7 @@ paths:
     post:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationRun'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -791,7 +791,7 @@ paths:
     delete:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationDelete'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -823,7 +823,7 @@ paths:
     put:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationSave'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -834,7 +834,7 @@ paths:
     post:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationRun'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -845,7 +845,7 @@ paths:
     delete:
       parameters:
         - {name: If-Match, in: header, required: true, schema: {type: string}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationWrite'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AutomationDelete'}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
         '400': {$ref: '#/components/responses/Error'}
@@ -1563,6 +1563,22 @@ components:
               id: {type: string}
               name: {type: string}
               floor_id: {type: string}
+    AutomationSave:
+      allOf:
+        - {$ref: '#/components/schemas/AutomationWrite'}
+        - {required: [config], not: {required: [action]}}
+    AutomationAction:
+      allOf:
+        - {$ref: '#/components/schemas/AutomationWrite'}
+        - {required: [action], not: {required: [config]}}
+    AutomationRun:
+      allOf:
+        - {$ref: '#/components/schemas/AutomationAction'}
+        - {properties: {action: {const: run}}}
+    AutomationDelete:
+      allOf:
+        - {$ref: '#/components/schemas/AutomationWrite'}
+        - {not: {anyOf: [{required: [config]}, {required: [action]}]}}
     AutomationWrite:
       type: object
       additionalProperties: false

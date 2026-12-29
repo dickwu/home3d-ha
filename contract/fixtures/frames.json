@@ -1,7 +1,7 @@
 {
   "tunnel_in": [
     {"type": "automation.query", "request_id": "req_a", "member_id": "mem_1", "device_id": "dev_1", "op": "capabilities", "args": {}},
-    {"type": "automation.execute", "command": {"d": "home3d.automation.v1", "k": "backend-1", "b": "e30", "s": "AA"}},
+    {"type": "automation.execute", "command": {"d": "home3d.automation.v1", "k": "backend-1", "b": "eyJsaW5rX2lkIjoibGlua18xIiwidHVubmVsX2Vwb2NoIjo0LCJwb2xpY3lfZXBvY2giOjUsImFjdG9yIjoibWVtXzEiLCJkZXZpY2VfaWQiOiJkZXZfMSIsImNvbW1hbmRfaWQiOiJjbWRfYSIsIm9wIjoiYXV0b21hdGlvbi5zYXZlIiwidGFyZ2V0IjoiZW50cnkiLCJiYXNlX2hhc2giOiJSQk52bzFXelo0b1JScTBXOS1oa25wVDdUOElmNTM2REVNQmc5aHlxXzRvIiwicGF5bG9hZF9qc29uIjoie30iLCJwYXlsb2FkX2hhc2giOiJSQk52bzFXelo0b1JScTBXOS1oa25wVDdUOElmNTM2REVNQmc5aHlxXzRvIiwiZXhwaXJlc19hdCI6MTcwMDAwMDEyMH0", "s": "AA"}},
     {"type": "link.challenge", "nonce": "AAAA"},
     {"type": "link.ok", "home_id": "home_lake", "tunnel_epoch": 4, "next_token": "BBBB"},
     {"type": "trust.push", "backend_key": {"d": "home3d.backend-key.v1", "k": "root-online", "b": "e30", "s": "AA"}},
