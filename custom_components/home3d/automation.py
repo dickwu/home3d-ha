@@ -10,7 +10,13 @@ import time
 from collections import deque
 from typing import TYPE_CHECKING, Any
 
+from homeassistant import const
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.json import json_dumps
+
+from .automation_catalog import CatalogItem, async_catalog, async_related_items
 from .automation_helpers import capabilities, mask_result, requires_approval
+from .automation_traces import async_timeline
 from .const import CHALLENGE_TTL, COMMAND_MAX_TTL
 from .policy import ADMIN_ROLES, Session
 from .signing import SignatureError, b64u, verify_approval
@@ -132,16 +138,91 @@ class AutomationBridge:
         manager = member["role"] in ADMIN_ROLES
         if msg["op"] == "validate" and not manager:
             raise SignatureError("forbidden")
-        if msg["op"] != "capabilities":
+        op, args = msg["op"], msg["args"]
+        hass = self.engine.hass
+        if op == "capabilities":
+            data = await asyncio.to_thread(capabilities, hass)
+            if self._member(actor, msg["device_id"])["role"] in ADMIN_ROLES:
+                return data
+            return mask_result(data, set(self.engine.store.visible(actor)))
+        if op in {"blueprint.list", "device-automations", "validate"}:
             raise SignatureError("unsupported_ha")
-        data = await asyncio.to_thread(capabilities, self.engine.hass)
-        if self._member(actor, msg["device_id"])["role"] not in ADMIN_ROLES:
-            visible = set(self.engine.store.visible(actor))
-            names = frozenset(
-                info.name for ref, info in self.engine.mirror.catalog.items() if ref not in visible
-            )
-            return mask_result(data, visible, names)
-        return data
+        if const.__short_version__ not in {"2026.11", "2026.12"}:
+            raise SignatureError("unsupported_ha")
+
+        def check_pin() -> None:
+            if op == "related" and args["entity_id"] not in self.engine.store.visible(actor):
+                raise SignatureError("not_found")
+
+        check_pin()
+        items, timeline, labels = await asyncio.wrap_future(
+            asyncio.run_coroutine_threadsafe(self._async_read(op, args), hass.loop)
+        )
+        # The worker owns policy. Recheck after all HA I/O and before releasing any data.
+        manager = self._member(actor, msg["device_id"])["role"] in ADMIN_ROLES
+        check_pin()
+        if timeline is not None:
+            return timeline
+        visible = None if manager else set(self.engine.store.visible(actor))
+        names = frozenset(
+            name for ref, name in labels if name and visible is not None and ref not in visible
+        )
+
+        def summary(row: CatalogItem) -> dict[str, Any]:
+            result = row.summary.copy()
+            if visible is not None:
+                result["editable"] = False
+                result["name"] = mask_result({"alias": result["name"]}, visible, names).get(
+                    "alias", "[redacted]"
+                )
+            return result
+
+        if "id" not in args:
+            return {"items": [summary(row) for row in items]}
+        item, = items
+        _check_depth(item.config)
+        config = json.loads(json_dumps(item.config))
+        _check_config(config)
+        canonical = json.dumps(config, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return {
+            "item": summary(item),
+            "hash": hashlib.sha256(canonical.encode()).hexdigest(),
+            "config": mask_result(config, visible, names),
+        }
+
+    async def _async_read(
+        self, op: str, args: dict[str, str]
+    ) -> tuple[list[CatalogItem], dict | None, list[tuple[str, str | None]]]:
+        """HA loop only. Snapshot the registry alongside the data, without accessing worker policy."""
+        hass = self.engine.hass
+        if op == "related":
+            items = await async_related_items(hass, args["entity_id"])
+        else:
+            domain = op.partition(".")[0]
+            if domain == "trace":
+                domain = args["id"].partition("_")[0]
+                if domain not in ("automation", "script"):
+                    raise SignatureError("not_found")
+            items = await async_catalog(hass, domain)
+            if "id" in args:
+                item = next((i for i in items if i.summary["id"] == args["id"]), None)
+                if item is None:
+                    raise SignatureError("not_found")
+                if op.startswith("trace."):
+                    timeline = await async_timeline(hass, domain, item.trace_id, args.get("run_id"))
+                    return [], timeline, []
+                items = [item]
+
+        # Include unmirrored entities and disabled registry entries. Device actions can
+        # use registry UUIDs instead of entity IDs. Treat mixed devices conservatively.
+        labels = [(s.entity_id, s.name) for s in hass.states.async_all() if s.domain not in _KINDS]
+        for entry in er.async_get(hass).entities.values():
+            if entry.domain not in _KINDS:
+                labels.extend(
+                    (entry.entity_id, name)
+                    for name in (entry.name, entry.original_name, entry.device_id, entry.id)
+                )
+        return items, None, labels
 
     def _authorize(self, body: dict[str, Any]) -> None:
         store = self.engine.store

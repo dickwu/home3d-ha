@@ -1,6 +1,6 @@
 """Home Assistant internals used by the automation bridge.
 
-Only the capability probe is exposed in P0. The adapters return raw HA data
+The adapters return raw HA data
 for local processing. Never forward these values without member masking.
 """
 

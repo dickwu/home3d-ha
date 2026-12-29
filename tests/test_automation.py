@@ -1,4 +1,4 @@
-"""P0 tunnel guards against a local HA fixture and a signed mock backend."""
+"""Automation tunnel guards against a local HA fixture and a signed mock backend."""
 
 import hashlib
 import json
@@ -71,10 +71,13 @@ async def test_member_queries_and_strict_args(rig, monkeypatch):
     probe = await query(rig, "capabilities")
     assert probe["data"]["supported"]
     for op, args in [
-        ("trace.get", {"id": "a", "run_id": "1"}), ("automation.list", {}),
-        ("script.get", {"id": "script_1"}), ("scene.list", {}), ("blueprint.list", {}),
-        ("related", {"entity_id": "light.hidden"}), ("device-automations", {"device_id": "ha_1"}),
+        ("trace.get", {"id": "a", "run_id": "1"}), ("script.get", {"id": "script_1"}),
+        ("related", {"entity_id": "light.hidden"}),
     ]:
+        assert (await query(rig, op, **args))["error"] == "not_found"
+    for op in ("automation.list", "scene.list", "script.list"):
+        assert (await query(rig, op))["data"] == {"items": []}
+    for op, args in [("blueprint.list", {}), ("device-automations", {"device_id": "ha_1"})]:
         assert (await query(rig, op, **args))["error"] == "unsupported_ha"
     for op, args in [
         ("service.call", {}), ("automation.save", {}), ("automation.get", {"id": "../secret"}),
@@ -174,3 +177,64 @@ async def test_policy_rechecked_after_lock(rig, monkeypatch):
     monkeypatch.setattr(bridge, "_lock", after_wait())
     assert await submit(rig, command(rig)) == "stale_policy"
     assert not bridge.results
+
+
+async def test_member_catalog_detail_and_history(rig, tmp_path):
+    from homeassistant.components.trace.const import DATA_TRACE, DATA_TRACES_RESTORED
+    from homeassistant.components.trace.models import ActionTrace, TraceBuckets
+    from homeassistant.core import Context
+
+    hass = rig.hass
+    hass.config.config_dir = str(tmp_path)
+    config = {
+        "id": "night",
+        "alias": "Night",
+        "actions": [
+            {"action": "light.turn_on", "target": {"entity_id": "light.hidden"},
+             "data": {"brightness": 194, "name": "classified"}},
+            {"action": "light.turn_off", "target": {"entity_id": "light.kitchen"}},
+            {"data": {"code": "1122"}},
+        ],
+    }
+    (tmp_path / "automations.yaml").write_text(json.dumps([config]))
+    hass.states.async_set("automation.night", "on", {"id": "night", "friendly_name": "Night"})
+    hass.states.async_set("automation.other", "off", {"friendly_name": "Hidden light"})
+    listing = (await query(rig, "automation.list"))["data"]["items"]
+    assert len(listing) == 2 and not any(row["editable"] for row in listing)
+    assert {row["name"] for row in listing} == {"[redacted]", "Night"}
+    item = next(row for row in listing if row["name"] == "Night")
+    member_detail = (await query(rig, "automation.get", id=item["id"]))["data"]
+    assert member_detail["item"] == item
+    assert all(v not in str(member_detail) for v in ("light.hidden", "classified", "194,", "1122"))
+    assert member_detail["config"]["actions"][1] == config["actions"][1]
+    for actor in (OWNER, "admin"):
+        detail = (await query(rig, "automation.get", actor=actor, id=item["id"]))["data"]
+        assert detail["item"]["editable"] and detail["hash"] == member_detail["hash"]
+        assert detail["config"]["actions"][0] == config["actions"][0]
+        assert "1122" not in str(detail["config"])
+    hass.config.components.add("trace")
+    hass.data[DATA_TRACES_RESTORED] = True
+    trace = ActionTrace("night", config, None, Context())
+    trace.finished()
+    hass.data[DATA_TRACE] = {
+        "automation.night": TraceBuckets(runs={trace.run_id: trace}, not_triggered={})
+    }
+    history = (await query(rig, "trace.list", id=item["id"]))["data"]
+    run = (await query(rig, "trace.get", id=item["id"], run_id=trace.run_id))["data"]
+    assert history["runs"] == [run["run"]]
+    assert run["run"]["run_id"] == trace.run_id
+    assert "light.hidden" not in str(run)
+    assert (await query(rig, "trace.get", id=item["id"], run_id="other"))["error"] == "not_found"
+    assert not rig.calls
+
+
+async def test_related_rechecks_visibility_after_search(rig, monkeypatch):
+    async def search(hass, entity_id):
+        assert entity_id == "light.kitchen"
+        restricted = members(**{RESIDENT: member("adult", "resident", {})})
+        policy = rig.backend.policy(6, restricted)
+        await rig.engine._async_on_worker(lambda: rig.engine.store.apply_policy(policy))
+        return []
+
+    monkeypatch.setattr("custom_components.home3d.automation.async_related_items", search)
+    assert (await query(rig, "related", entity_id="light.kitchen"))["error"] == "not_found"
