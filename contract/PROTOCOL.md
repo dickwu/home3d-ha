@@ -391,3 +391,19 @@ redaction placeholders. Blueprint-backed automations remain outside this editor.
 For structured failures the tunnel data object is HAEditorError. REST passes
 it through with status 412 (version_conflict, current detail if available)
 or 422 (validation_failed, issues). Bare tunnel errors remain supported.
+
+#### P3 nested automation editor and manual run
+
+HADeviceTriggers also returns conditions and actions arrays using the same
+config/fields shape. These include device blocks and applicable target
+suggestions. Preserve singleton blocks, aliases, unknown keys and list order
+across nested edits. Validation paths use dotted keys and zero-based indices,
+for example action.0.choose.1.sequence.0.target.
+
+POST automations/{id} with If-Match and {command_id,action:"run",approval}
+requires an active owner/admin and home3d.approval.v1 on every run. Confirm
+the saved automation and list sensitive actions before signing. Bind
+automation.run to the saved hash and the payload hash of UTF-8 {}. HA checks
+the current version and dispatches only automation.trigger to the resolved
+automation entity. Success returns HADetail and indicates dispatch, not
+completion. No caller-supplied variables, service, or condition override.

@@ -1,17 +1,17 @@
 {
   "files": {
     "PERMISSIONS.md": "0f14ab7b9cba1c5b00eb64a9f583c2ea46cabde8122be77d30f0fac92291c2b2",
-    "PROTOCOL.md": "c62d0abc298b1b656b118aa96bbdb6a5486c946431c9eddae528dbd55c036379",
+    "PROTOCOL.md": "57a38cf11ef9a165bf7061658b6e43ab15963d0af33a9bcaa036ae8754e1eb31",
     "fixtures/automation.json": "d23709f62f2a008022aec6fa808676c752009524758e870531dff138df28df86",
     "fixtures/device-push.json": "61c8bddf4ed307d87f15d6e73e9c20871d9aaca88f498e69c5de663e3011dae8",
-    "fixtures/editor.json": "95a9fcf070fdbd81002d8c2ad85d91e31b33d1611efe0f7ed88bf2ca560633a6",
+    "fixtures/editor.json": "0e8bedba4d99a24844c5fe6ea2c443431401360f8884f56caee1989810ae7df5",
     "fixtures/frames.json": "0ee3bb5f58a26c7b357ba3d0d1739ea2d2d34d40f66bf8a7beb0897676d0caa6",
     "fixtures/homes.json": "bacc0de90e45d79b4663b79f07f3ec3b207084e2affa26abd9ef28e6ae4ecab8",
     "fixtures/layout.json": "9fb5e6e9a7a8128517c4d48e87cb2d1c269e9504231c228e12163b79497f4f1a",
     "fixtures/login.json": "d34b925274a933f67ea958e8383d49af9df2d90777b6613605fb071d508fe6e1",
     "fixtures/sync.json": "3c64c18a8fe53522e65c93bc72a4592a92fbbb8b999ccf8771a05e4b0fc98582",
     "messages.schema.json": "b0de85214554f79ac908cf7829b406176be45cde83bf9258c1c4b7c55846d3b1",
-    "openapi.yaml": "dd75c48bb1edc3e5143c1809ea4e57ded279195f846970c76228dd0f60d42e68",
+    "openapi.yaml": "61e9e41de7e7ce205e51d56fb87d84f5e1a97fa8db852d14efa6ef33e6168f64",
     "vectors/fingerprints.json": "a3ae99b149b3aa802a94903fd6a918073ba0ecd3faad49e9f71d366ad66e95d8",
     "vectors/permissions.json": "b7da7d8d2fe2a5fe6c220bbd7e5e6010e35d058800acbf07df4cb1442d610184",
     "vectors/phase3_viewer.json": "1cad9b4b051e12f1b139dad9f30cf55320ae3c40bcd28abc13f352eb3e6cee9c",
@@ -21,6 +21,6 @@
     "vectors_tool.py": "e063e98e9fa3003098c5c8f8a73e9c4b24949f1276bfb074b940aa7bf54d2a05"
   },
   "source_branch": "feat/ha-automation",
-  "source_commit": "6832520b3593b871a76c619b1f270ae0c8a3c952",
+  "source_commit": "9c0becb375969550efd8becbf54862326969959b",
   "source_repo": "wu/home3d-backend"
 }

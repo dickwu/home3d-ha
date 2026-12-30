@@ -1609,24 +1609,27 @@ components:
         issues: {$ref: '#/components/schemas/HAIssues'}
     HADeviceTriggers:
       type: object
-      required: [triggers]
+      required: [triggers, conditions, actions]
       properties:
-        triggers:
-          type: array
-          items:
-            type: object
-            required: [config, fields]
-            properties:
-              config: {type: object}
-              fields:
-                type: array
-                items:
-                  type: object
-                  required: [name, required]
-                  properties:
-                    name: {type: string}
-                    required: {type: boolean}
-                    selector: {type: object}
+        conditions: {$ref: '#/components/schemas/HADeviceChoices'}
+        actions: {$ref: '#/components/schemas/HADeviceChoices'}
+        triggers: {$ref: '#/components/schemas/HADeviceChoices'}
+    HADeviceChoices:
+      type: array
+      items:
+        type: object
+        required: [config, fields]
+        properties:
+          config: {type: object}
+          fields:
+            type: array
+            items:
+              type: object
+              required: [name, required]
+              properties:
+                name: {type: string}
+                required: {type: boolean}
+                selector: {type: object}
     HADetail:
       type: object
       required: [item, config, hash]
@@ -1679,6 +1682,8 @@ components:
       allOf:
         - {$ref: '#/components/schemas/AutomationWrite'}
         - {required: [action], not: {required: [config]}}
+        - if: {properties: {action: {const: run}}}
+          then: {required: [approval]}
     AutomationRun:
       allOf:
         - {$ref: '#/components/schemas/AutomationAction'}

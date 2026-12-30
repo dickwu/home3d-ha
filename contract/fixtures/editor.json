@@ -5,6 +5,14 @@
     "payload_hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
   },
   "HAEditorError": {"message":"version_conflict"},
-  "HADeviceTriggers": {"triggers":[{"config":{"trigger":"device","domain":"light","device_id":"a","type":"turned_on"},"fields":[{"name":"for","required":false,"selector":{"duration":{}}}]}]},
+  "nested": {
+    "alias":"Welcome", "trigger":{"platform":"state","entity_id":"light.entry"},
+    "condition":[{"condition":"or","conditions":[{"condition":"template","value_template":"{{ true }}"},{"condition":"not","conditions":[{"condition":"trigger","id":"away"}]}]}],
+    "action":[{"choose":[{"conditions":[],"sequence":[{"service":"lock.unlock","target":{"entity_id":"lock.entry"},"data":{"future":[null,42,"门"]}}]}],"default":[{"future_action":true}]},{"repeat":{"count":2,"sequence":[{"parallel":[{"sequence":[{"delay":"00:00:03"}]}]}]}}]
+  },
+  "HADeviceTriggers": {
+    "conditions":[{"config":{"condition":"device","domain":"light","device_id":"a","type":"is_on"},"fields":[]}],
+    "actions":[{"config":{"action":"light.turn_on","target":{"entity_id":["light.entry"]}},"fields":[]}],
+    "triggers":[{"config":{"trigger":"device","domain":"light","device_id":"a","type":"turned_on"},"fields":[{"name":"for","required":false,"selector":{"duration":{}}}]}]},
   "roundtrip": {"alias":"Porch","trigger":[{"platform":"state","entity_id":"light.entry","to":"on","extra_key":false},{"platform":"custom_future","nested":[null,3,{"x_y":"前门"}]}],"action":[{"service":"light.turn_on","data":{"brightness_pct":42}}],"custom_key":{"keep":true}}
 }
