@@ -391,7 +391,14 @@ paths:
     get:
       tags: [admin]
       summary: "Audit log, newest first"
+      description: |
+        Owner/admin only. Optional action filters before pagination. Up to 100 entries.
+        Each entry includes seq, at (Unix seconds), member_id, display_name, device_id
+        (nullable), action and detail. For automation.execute, detail contains only
+        op, target, before_hash, after_hash, result and optional blueprint import host.
+        next_before is the last sequence for the next page or null.
       parameters:
+        - {name: action, in: query, schema: {type: string, enum: [automation.execute]}}
         - {name: before, in: query, schema: {type: string}}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Any'}}}}

@@ -12,7 +12,7 @@
     "fixtures/login.json": "d34b925274a933f67ea958e8383d49af9df2d90777b6613605fb071d508fe6e1",
     "fixtures/sync.json": "3c64c18a8fe53522e65c93bc72a4592a92fbbb8b999ccf8771a05e4b0fc98582",
     "messages.schema.json": "e4c849beb7b258eec54b4a60a759c0fa857043d682ec2f69c62431071810c80d",
-    "openapi.yaml": "2770ef979c6a7b9460cb0bc3b5fd44a63ebf03529d0e7c343859648e28b944b0",
+    "openapi.yaml": "dbbf9eb4e346c5e0d6f7803664c5af074a2974e308a985d03d1d8ced11a920e9",
     "vectors/fingerprints.json": "a3ae99b149b3aa802a94903fd6a918073ba0ecd3faad49e9f71d366ad66e95d8",
     "vectors/permissions.json": "b7da7d8d2fe2a5fe6c220bbd7e5e6010e35d058800acbf07df4cb1442d610184",
     "vectors/phase3_viewer.json": "1cad9b4b051e12f1b139dad9f30cf55320ae3c40bcd28abc13f352eb3e6cee9c",
@@ -22,6 +22,6 @@
     "vectors_tool.py": "e063e98e9fa3003098c5c8f8a73e9c4b24949f1276bfb074b940aa7bf54d2a05"
   },
   "source_branch": "feat/ha-automation",
-  "source_commit": "b7d515ffc9a5622e36496ad01df5ee014d5d0bc8",
+  "source_commit": "0dcf0c6c477f10e87237ac81347509107f507b32",
   "source_repo": "wu/home3d-backend"
 }
