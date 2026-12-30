@@ -2,7 +2,7 @@
 
 import pytest
 
-from custom_components.home3d.automation_helpers import mask_result, requires_approval
+from custom_components.home3d.automation_helpers import mask_result, requires_approval, sensitive_actions
 
 
 @pytest.mark.parametrize("action", [
@@ -84,3 +84,23 @@ def test_blueprint_inputs_and_free_form_state_records_are_not_side_channels():
     assert "classified" not in str(masked)
     assert "binary_sensor.private" not in str(masked)
     assert masked["use_blueprint"]["path"] == "homeassistant/motion_light.yaml"
+
+
+def test_nested_device_and_indirect_actions_listed_once_without_values():
+    nested = {"action": {"repeat": {"while": [], "sequence": [{
+        "choose": [{"conditions": [], "sequence": [
+            {"domain": "cover", "type": "set_tilt_position", "position": 90},
+            {"domain": "cover", "type": "open_tilt"},
+            {"domain": "alarm_control_panel", "type": "arm_home", "code": "6543"},
+        ]}],
+        "default": [{"parallel": [{"sequence": [
+            {"action": "remote.send_command", "data": {"command": "private"}},
+            {"service": "switch.turn_on", "target": {"entity_id": "switch.gate"}},
+            {"domain": "switch", "type": "turn_on"},
+            {"service_template": "{{ chosen }}"},
+        ]}]}],
+    }]}}}
+    assert sensitive_actions(nested) == [
+        "alarm_control_panel.arm_home", "cover.open_tilt", "cover.set_tilt_position",
+        "remote.send_command", "service_template", "switch.turn_on",
+    ]

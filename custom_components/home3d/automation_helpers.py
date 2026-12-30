@@ -21,7 +21,9 @@ _SENSITIVE = {
     "cover.set_cover_position", "cover.set_cover_tilt_position", "cover.toggle", "cover.toggle_tilt",
     "valve.open_valve", "valve.set_valve_position", "valve.toggle",
     "hassio.addon_restart", "hassio.addon_stop", "hassio.addon_stdin",
-    "homeassistant.reload_all", "mqtt.publish",
+    "homeassistant.reload_all", "mqtt.publish", "remote.send_command",
+    "switch.turn_on", "switch.toggle", "input_boolean.turn_on", "input_boolean.toggle",
+    "input_button.press", "hassio.addon_start",
 }
 
 
@@ -61,11 +63,16 @@ def sensitive_actions(config: dict) -> list[str]:
                 ):
                     found.add(service if _ENTITY.fullmatch(service) else "service_template")
         # Device actions, including custom integrations with their own service names.
-        if str(value.get("type", "")).lower() in {
-            "unlock", "open", "open_cover", "open_gate", "open_garage", "disarm",
-            "restart", "stop", "toggle", "press", "set_position",
-        } or value.get("domain") == "alarm_control_panel":
-            label = f"{value.get('domain', 'device')}.{value.get('type', 'action')}"
+        kind = str(value.get("type", "action")).lower()
+        domain = str(value.get("domain", "device")).lower()
+        label = f"{domain}.{kind}"
+        if (
+            label in _SENSITIVE or domain == "alarm_control_panel"
+            or kind in {
+                "unlock", "open", "open_cover", "open_gate", "open_garage", "disarm", "open_tilt",
+                "restart", "stop", "toggle", "press", "set_position", "set_tilt_position",
+            }
+        ):
             found.add(label if _ENTITY.fullmatch(label) else "device")
         for key, item in value.items():
             if key.startswith(("lock.", "cover.", "alarm_control_panel.", "valve.")):
