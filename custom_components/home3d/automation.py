@@ -59,7 +59,11 @@ def valid_id(value: Any) -> bool:
 def _arguments(op: Any, args: Any) -> None:
     if not isinstance(op, str) or not isinstance(args, dict):
         raise SignatureError("bad_request")
-    if _READS.get(op) != args.keys() and not (op == "device-automations" and args.keys() == {"entity_id"}):
+    if not (
+        _READS.get(op) == args.keys()
+        or (op == "device-automations" and args.keys() == {"entity_id"})
+        or (op == "validate" and args.keys() == {"config", "domain"} and args["domain"] in _KINDS)
+    ):
         raise SignatureError("bad_request")
     for key, value in args.items():
         if key == "config":
@@ -88,7 +92,7 @@ def _payload(body: dict[str, Any]) -> dict[str, Any]:
     except (ValueError, RecursionError) as err:
         raise SignatureError("bad_request") from err
     check_config(config)
-    if body["op"] == "automation.run" and raw != b"{}":
+    if body["op"].endswith(".run") and raw != b"{}":
         raise SignatureError("bad_request")
     if not body["op"].endswith(".save") and config:
         raise SignatureError("bad_request")
@@ -135,7 +139,10 @@ class AutomationBridge:
             raise SignatureError("unsupported_ha")
 
         if op in {"validate", "device-automations"}:
-            task = async_validate(hass, args["config"]) if op == "validate" else async_choices(hass, args)
+            task = (
+                async_validate(hass, args["config"], args.get("domain", "automation"))
+                if op == "validate" else async_choices(hass, args)
+            )
             result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(task, hass.loop))
             if self._member(actor, msg["device_id"])["role"] not in ADMIN_ROLES:
                 raise SignatureError("forbidden")
@@ -229,7 +236,7 @@ class AutomationBridge:
             raise SignatureError("wrong_link")
         if type(body["tunnel_epoch"]) is not int or body["tunnel_epoch"] != self.engine.tunnel.epoch:
             raise SignatureError("stale_epoch")
-        if body["op"] == "automation.run" and not store.connected:
+        if body["op"].endswith(".run") and not store.connected:
             raise SignatureError("offline")
         now = store.clock.now()
         if type(body["expires_at"]) is not int or body["expires_at"] > now + COMMAND_MAX_TTL:
@@ -290,7 +297,7 @@ class AutomationBridge:
                     data = await self.query({
                         "type": "automation.query", "request_id": command_id,
                         "member_id": body["actor"], "device_id": body["device_id"],
-                        "op": "automation.get", "args": {"id": outcome["id"]},
+                        "op": body["op"].partition(".")[0] + ".get", "args": {"id": outcome["id"]},
                     })
                     self._authorize(body)
                     if data["hash"] != outcome["hash"]:
@@ -316,10 +323,7 @@ class AutomationBridge:
                 await asyncio.wrap_future(self.engine._on_worker(recheck))
 
             result: str | dict = "unsupported_ha"
-            if const.__short_version__ in {"2026.11", "2026.12"} and body["op"] in {
-                "automation.save", "automation.delete", "automation.enable", "automation.disable",
-                "automation.run",
-            }:
+            if const.__short_version__ in {"2026.11", "2026.12"}:  # _payload checked _WRITES
                 try:
                     result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(
                         async_apply(self.engine.hass, body, config, authorize), self.engine.hass.loop

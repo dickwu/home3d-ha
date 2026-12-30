@@ -119,3 +119,17 @@ def test_redacted_actions_cannot_be_duplicated_retargeted_or_used_as_event_paylo
     ):
         with pytest.raises(SignatureError):
             _restore({"action": actions}, original)
+
+
+def test_script_field_and_scene_projection():
+    config = {
+        "fields": {
+            "source": {"default": "light.private", "example": "classified"},
+            "duration": {"default": 10},
+        },
+        "entities": {"light.private": {"state": "on", "brightness": 173}, "light.hall": "off"},
+    }
+    masked = mask_result(config, {"light.hall"})
+    assert masked["fields"] == {"source": "[redacted]", "duration": {"default": 10}}
+    assert masked["entities"] == {"[redacted]": "[redacted]", "light.hall": "off"}
+    assert mask_result(config, None) == config

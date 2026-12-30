@@ -480,3 +480,21 @@ async def test_moving_nested_alarm_action_does_not_export_or_lose_pin(editor, tm
     text = (tmp_path / "automations.yaml").read_text()
     assert "7149" in text and "[redacted]" not in text
     assert not rig.calls
+
+
+@pytest.mark.parametrize(("domain", "config"), [
+    ("script", {"sequence": [{"action": "lock.unlock", "target": {"entity_id": "lock.front"}}]}),
+    ("scene", {"name": "Gate", "entities": {"switch.gate": "on"}}),
+])
+async def test_script_scene_boundaries(rig, domain, config):
+    assert (await query(rig, "validate", config=config, domain=domain))["error"] == "forbidden"
+    for invalid in ("service", None, [], "SCRIPT"):
+        result = await query(rig, "validate", actor=OWNER, domain=invalid, config=config)
+        assert result["error"] == "bad_request"
+    for suffix in ("save", "delete", "run"):
+        assert await submit(rig, command(rig, op=f"{domain}.{suffix}", actor=RESIDENT)) == "forbidden"
+    assert await submit(rig, command(rig, op=f"{domain}.run")) == "confirmation_required"
+    assert await submit(rig, command(rig, config, op=f"{domain}.save")) == "confirmation_required"
+    assert await submit(rig, command(rig, config, op=f"{domain}.run")) == "bad_request"
+    result = await query(rig, "validate", actor=OWNER, domain=domain, config=config)
+    assert result["data"]["sensitive"] and not result["data"]["issues"]

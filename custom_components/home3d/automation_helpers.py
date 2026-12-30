@@ -75,8 +75,13 @@ def sensitive_actions(config: dict) -> list[str]:
         ):
             found.add(label if _ENTITY.fullmatch(label) else "device")
         for key, item in value.items():
-            if key.startswith(("lock.", "cover.", "alarm_control_panel.", "valve.")):
-                found.add("scene")
+            # State reproduction can also activate an indirect actuator or another script.
+            target = key.lower().partition(".")[0]
+            if "." in key and target in {
+                "lock", "cover", "alarm_control_panel", "valve", "switch", "input_boolean",
+                "button", "input_button", "automation", "script", "scene", "remote",
+            }:
+                found.add(f"scene.{target}")
             sensitive(item)
 
     sensitive(config)
@@ -122,6 +127,11 @@ def mask_result(
                 private_target(record.get(k)) for k in ("entity_id", "device_id", "target")
             ):
                 return {field: _MASK}
+        # Script fields can pair a hidden default with free-form examples and descriptions.
+        if isinstance(fields := value.get("fields"), dict):
+            value = {**value, "fields": {
+                key: _MASK if private_target(spec) else spec for key, spec in fields.items()
+            }}
         # Blueprint input keys are author-defined. A hidden selector can have
         # sibling state values with no recognizable HA field name.
         if "input" in value and "path" in value and private_target(value["input"]):
