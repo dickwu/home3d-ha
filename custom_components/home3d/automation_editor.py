@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from .automation_adapters import Block, async_device_automations, async_validate_block
+from .automation_adapters import Block, Domain, async_device_automations, async_validate_block
 from .automation_helpers import mask_result, sensitive_actions
 from .signing import SignatureError
 
@@ -85,24 +85,62 @@ async def _locate_errors(hass: HomeAssistant, kind: Block, blocks, prefix: list,
             issues.append(_issue([*location, *path], getattr(err, "msg", str(err))))
 
 
-async def async_validate(hass: HomeAssistant, config: dict) -> dict:
+def validate_scene(config: dict) -> dict:
+    """Use just the built-in scene schema, never a caller-selected platform."""
+    from homeassistant.components.homeassistant.scene import PLATFORM_SCHEMA
+
+    return PLATFORM_SCHEMA({"platform": "homeassistant", "states": [deepcopy(config)]})["states"][0]
+
+
+def _scene_issues(config: dict, err: Exception) -> list[dict]:
+    from homeassistant.components.homeassistant.scene import STATES_SCHEMA
+
+    # The built-in converter reports only the enclosing entities dictionary.
+    path = list(getattr(err, "path", []))
+    if path[:2] == ["states", 0]:
+        path = path[2:]
+    if path == ["entities"] and isinstance(entities := config.get("entities"), dict):
+        for ref, state in entities.items():
+            try:
+                STATES_SCHEMA({ref: state})
+            except (probatio.Invalid, HomeAssistantError):
+                path.append(ref)
+                break
+    return [_issue(path, getattr(err, "msg", str(err)))]
+
+
+async def async_validate(hass: HomeAssistant, config: dict, domain: Domain = "automation") -> dict:
     """Use the editor's complete validator; never write HA's normalized return value."""
     from homeassistant.components.automation.config import async_validate_config_item
+    from homeassistant.components.script.config import async_validate_config_item as validate_script
 
     issues = []
     if "use_blueprint" in config:
         raise SignatureError("read_only_yaml")
     try:
-        await async_validate_config_item(hass, config.get("id", ""), deepcopy(config))
+        if domain == "automation":
+            await async_validate_config_item(hass, config.get("id", ""), deepcopy(config))
+        elif domain == "script":
+            # The mapping key is assigned by HA, outside the submitted config.
+            await validate_script(hass, "home3d_script", deepcopy(config))
+        elif domain == "scene":
+            validate_scene(config)
+        else:
+            raise SignatureError("bad_request")
     except (probatio.Invalid, HomeAssistantError) as err:
-        if const.MINOR_VERSION == 12:
+        if domain == "scene":
+            issues = _scene_issues(config, err)
+        elif const.MINOR_VERSION == 12:
             from homeassistant.helpers.validation_errors import validation_errors_as_dicts
 
             issues = [_issue(e["path"], e["message"]) for e in validation_errors_as_dicts(err)]
         else:
-            for kind in ("triggers", "conditions", "actions"):
-                key = kind[:-1] if kind[:-1] in config else kind
-                await _locate_errors(hass, kind, config.get(key, []), [key], issues)
+            if domain == "script":
+                await _locate_errors(hass, "actions", config.get("sequence", []), ["sequence"], issues)
+            else:
+                for kind in ("triggers", "conditions", "actions"):
+                    key = kind[:-1] if kind[:-1] in config else kind
+                    await _locate_errors(hass, kind, config.get(key, []), [key], issues)
             if not issues:
                 path = list(getattr(err, "path", []))
                 if path and path[0] in ("actions", "triggers", "conditions") and path[0][:-1] in config:
