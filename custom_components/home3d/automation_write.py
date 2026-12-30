@@ -17,8 +17,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_dumps
 from homeassistant.util.file import write_utf8_file_atomic
 
+from .automation_adapters import Domain
 from .automation_catalog import CatalogItem, async_catalog
-from .automation_editor import async_validate, block_slots, check_config, check_depth
+from .automation_editor import async_validate, block_slots, check_config, check_depth, validate_scene
 from .automation_helpers import mask_result, requires_approval
 from .signing import SignatureError
 
@@ -84,7 +85,7 @@ def _restore(config: dict, original: dict) -> dict:
         if not _has_placeholder(value):
             continue
         old = original.get(key)
-        if key in {"action", "actions"}:
+        if key in {"action", "actions", "sequence"}:
             result[key] = _restore_actions(value, old)
         elif isinstance(value, list) and isinstance(old, list):
             available = old.copy()
@@ -114,7 +115,7 @@ def _backup(path: Path, before: bytes) -> None:
     write_utf8_file_atomic(str(path) + ".home3d.bak", before, private=True, mode="wb")
 
 
-def _commit(path: Path, before: bytes | None, data: list) -> None:
+def _commit(path: Path, before: bytes | None, data: list | dict) -> None:
     from homeassistant.components.config.view import _write
 
     # Also protect unrelated edits in the file during validation and backup.
@@ -132,74 +133,155 @@ async def async_apply(
         return await _apply(hass, body, config, authorize)
 
 
+def _editor(domain: Domain):
+    from homeassistant.components.automation.config import async_validate_config_item
+    from homeassistant.components.config.automation import EditAutomationConfigView
+    from homeassistant.components.config.scene import EditSceneConfigView
+    from homeassistant.components.config.script import EditScriptConfigView
+    from homeassistant.components.script.config import async_validate_config_item as validate_script
+    from homeassistant.helpers import config_validation as cv
+
+    if domain == "script":
+        return EditScriptConfigView(
+            domain, "config", ha_config.SCRIPT_CONFIG_PATH, cv.slug, data_validator=validate_script,
+        )
+    if domain == "scene":
+        return EditSceneConfigView(
+            domain, "config", ha_config.SCENE_CONFIG_PATH, cv.string, data_schema=validate_scene,
+        )
+    if domain == "automation":
+        return EditAutomationConfigView(
+            domain, "config", ha_config.AUTOMATION_CONFIG_PATH, cv.string,
+            data_validator=async_validate_config_item,
+        )
+    raise SignatureError("bad_request")
+
+
+def _key(item: CatalogItem, domain: Domain) -> str | None:
+    # Scenes have file IDs but no trace IDs. Script IDs are mapping keys outside config.
+    return item.config.get("id") if domain == "scene" else item.trace_id
+
+
+def _edit_file(hass, editor, domain, data, key, original, config, create, delete) -> None:
+    if domain == "script":
+        if not isinstance(data, dict):
+            raise SignatureError("read_only_yaml")
+        if (key in data) == create or (not create and data[key] != original):
+            raise SignatureError("version_conflict")
+        if delete:
+            editor._delete_value(hass, data, key)
+        else:
+            editor._write_value(hass, data, key, config)
+        return
+
+    if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
+        raise SignatureError("read_only_yaml")
+    indices = [i for i, row in enumerate(data) if row.get("id") == key]
+    if len(indices) != (0 if create else 1) or (indices and data[indices[0]] != original):
+        raise SignatureError("version_conflict")
+    if delete:
+        editor._delete_value(hass, data, key)
+    else:
+        # Passing the whole file would assign IDs to unrelated YAML-only entries.
+        edited = []
+        editor._write_value(hass, edited, key, config)
+        if create:
+            data.extend(edited)
+        else:
+            data[indices[0]] = edited[0]
+
+
+def _scene_fingerprint(name, icon, states) -> str:
+    # Compare what HA actually reproduces, ignoring State timestamps and context.
+    return digest({
+        "name": name, "icon": icon,
+        "states": {ref: [state.state, dict(state.attributes)] for ref, state in states.items()},
+    })
+
+
+async def _expected_run(hass, editor, domain, key, original) -> str:
+    if domain == "scene":
+        scene = validate_scene(original)
+        return _scene_fingerprint(scene["name"], scene.get("icon"), scene["entities"])
+    # HA's loader renames nested legacy service keys in place, even in raw_config.
+    validated = await editor.data_validator(hass, key, deepcopy(original))
+    if validated is None or not validated.raw_config:
+        raise SignatureError("unavailable")
+    return digest(json.loads(json_dumps(validated.raw_config)))
+
+
+async def _dispatch(hass, domain, ref, key, expected) -> None:
+    component = hass.data.get(domain)
+    entity = component.get_entity(ref) if component else None
+    service = "trigger" if domain == "automation" else "turn_on"
+    if not (entity and entity.available and hass.services.has_service(domain, service)):
+        raise SignatureError("unavailable")
+    if entity.unique_id != key:
+        raise SignatureError("version_conflict")
+    if domain == "scene":
+        scene = entity.scene_config
+        loaded = _scene_fingerprint(scene.name, scene.icon, scene.states)
+    else:
+        if entity.referenced_blueprint:
+            raise SignatureError("version_conflict")
+        loaded = digest(json.loads(json_dumps(entity.raw_config)))
+    if loaded != expected:
+        raise SignatureError("version_conflict")
+    # Do not wait for a delay or wait_for_trigger while holding the serialized write lock.
+    await hass.services.async_call(domain, service, {"entity_id": ref}, blocking=False)
+
+
 async def _apply(
     hass: HomeAssistant, body: dict, config: dict, authorize: Callable[[], Awaitable[None]],
 ) -> dict:
-    from homeassistant.components.automation.config import async_validate_config_item
-    from homeassistant.components.config.automation import EditAutomationConfigView
-    from homeassistant.helpers import config_validation as cv
-
     target, base = body["target"], body["base_hash"]
     op = body["op"]
-    path = Path(hass.config.path(ha_config.AUTOMATION_CONFIG_PATH))
+    domain, _, action = op.partition(".")
+    editor = _editor(domain)
+    if action not in {"save", "delete", "run"} and op not in {"automation.enable", "automation.disable"}:
+        raise SignatureError("bad_request")
+    platform = "homeassistant" if domain == "scene" else domain
+    path = Path(hass.config.path(editor.path))
     before = await hass.async_add_executor_job(_snapshot, path)
-    items = await async_catalog(hass, "automation")
+    items = await async_catalog(hass, domain)
     registry = er.async_get(hass)
     original = {}
     if create := _NEW.fullmatch(target):
-        if op != "automation.save" or "id" in config:
+        if action != "save" or "id" in config:
             raise SignatureError("bad_request")
         key = create[1]
-        if base != "0" * 64 or registry.async_get_entity_id("automation", "automation", key):
+        if base != "0" * 64 or registry.async_get_entity_id(domain, platform, key):
             raise SignatureError("version_conflict")
     else:
         item = next((i for i in items if i.summary["id"] == target), None)
         if not item:
             raise SignatureError("not_found")
-        if not item.summary["editable"] or item.summary["source"] != "ui" or not item.trace_id:
+        key = _key(item, domain)
+        if not item.summary["editable"] or item.summary["source"] != "ui" or not key:
             raise SignatureError("read_only_yaml")
         current = detail(item)
         if base != current["hash"]:
             return {"message": "version_conflict", "current": current}
-        key = item.trace_id
         original = item.config
-        if op == "automation.save" and config.get("id") != key:
+        if action == "save" and domain != "script" and config.get("id") != key:
             raise SignatureError("bad_request")
-        if op in {"automation.enable", "automation.disable", "automation.run"}:
+        if action in {"enable", "disable", "run"}:
             ref = item.summary["entity_id"]
-            if op == "automation.run":
-                # HA's loader renames nested legacy service keys in place, even
-                # in raw_config. Reproduce that on a copy, never on the signed detail.
-                validated = await async_validate_config_item(hass, key, deepcopy(original))
-                if validated is None or not validated.raw_config:
-                    raise SignatureError("unavailable")
-                expected = json.loads(json_dumps(validated.raw_config))
+            if action == "run":
+                expected = await _expected_run(hass, editor, domain, key, original)
             if await hass.async_add_executor_job(_snapshot, path) != before:
                 raise SignatureError("version_conflict")
             await authorize()
-            if registry.async_get_entity_id("automation", "automation", key) != ref:
+            if registry.async_get_entity_id(domain, platform, key) != ref:
                 raise SignatureError("version_conflict")
-            if op == "automation.run":
-                # The editor reads disk. HA may still be executing a different version
-                # until a reload, or a package may have claimed the same unique id.
-                component = hass.data.get("automation")
-                entity = component.get_entity(ref) if component else None
-                if not (entity and entity.available and hass.services.has_service("automation", "trigger")):
-                    raise SignatureError("unavailable")
-                if (
-                    entity.unique_id != key or entity.referenced_blueprint
-                    or digest(json.loads(json_dumps(entity.raw_config))) != digest(expected)
-                ):
-                    raise SignatureError("version_conflict")
-                # HA's manual trigger skips top-level conditions. Do not wait for a
-                # delay or wait_for_trigger while holding the serialized write lock.
-                await hass.services.async_call("automation", "trigger", {"entity_id": ref}, blocking=False)
+            if action == "run":
+                await _dispatch(hass, domain, ref, key, expected)
                 return current
-            service = "turn_on" if op == "automation.enable" else "turn_off"
-            await hass.services.async_call("automation", service, {"entity_id": ref}, blocking=True)
-            return await _updated(hass, key)
+            service = "turn_on" if action == "enable" else "turn_off"
+            await hass.services.async_call(domain, service, {"entity_id": ref}, blocking=True)
+            return await _updated(hass, domain, key)
 
-    if op == "automation.save":
+    if action == "save":
         try:
             config = _restore(config, original)
         except SignatureError:
@@ -209,47 +291,33 @@ async def _apply(
             }
         if requires_approval(op, config) and "approval" not in body:
             raise SignatureError("confirmation_required")
-        check_config({"id": key, **config})
-        validation = await async_validate(hass, config)
+        check_config(config if domain == "script" else {"id": key, **config})
+        if domain == "automation":
+            validation = await async_validate(hass, config)
+        else:
+            validation = await async_validate(hass, config, domain)
         if validation["issues"]:
             return {"message": "validation_failed", "issues": validation["issues"]}
-    if not hass.services.has_service("automation", "reload"):
+    if not hass.services.has_service(domain, "reload"):
         raise SignatureError("unsupported_ha")
 
-    editor = EditAutomationConfigView(
-        "automation", "config", ha_config.AUTOMATION_CONFIG_PATH, cv.string,
-        data_validator=async_validate_config_item,
-    )
     data = await editor.read_config(hass)
-    if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
-        raise SignatureError("read_only_yaml")
-    indices = [i for i, row in enumerate(data) if row.get("id") == key]
-    if len(indices) != (0 if create else 1) or (indices and data[indices[0]] != original):
-        raise SignatureError("version_conflict")
-    if op == "automation.delete":
-        editor._delete_value(hass, data, key)
-    else:
-        # Edit just the row. Passing the whole file assigns IDs to unrelated YAML-only entries.
-        edited = []
-        editor._write_value(hass, edited, key, config)
-        if create:
-            data.extend(edited)
-        else:
-            data[indices[0]] = edited[0]
+    _edit_file(hass, editor, domain, data, key, original, config, bool(create), action == "delete")
     if before is not None:
         await hass.async_add_executor_job(_backup, path, before)
     await authorize()
     await hass.async_add_executor_job(_commit, path, before, data)
-    if op == "automation.delete":
-        if ref := registry.async_get_entity_id("automation", "automation", key):
+    if action == "delete":
+        if ref := registry.async_get_entity_id(domain, platform, key):
             registry.async_remove(ref)
         return {}
-    await hass.services.async_call("automation", "reload", {"id": key}, blocking=True)
-    return await _updated(hass, key)
+    args = {"id": key} if domain == "automation" else {}
+    await hass.services.async_call(domain, "reload", args, blocking=True)
+    return await _updated(hass, domain, key)
 
 
-async def _updated(hass: HomeAssistant, key: str) -> dict:
-    for item in await async_catalog(hass, "automation"):
-        if item.trace_id == key and item.summary["editable"]:
+async def _updated(hass: HomeAssistant, domain: Domain, key: str) -> dict:
+    for item in await async_catalog(hass, domain):
+        if _key(item, domain) == key and item.summary["editable"]:
             return detail(item)
     raise SignatureError("unavailable")
