@@ -458,3 +458,25 @@ async def test_manual_run_rechecks_access_before_dispatch(editor, runnable, monk
     assert (await edit(rig, approved(rig, run)))["error"] == error
     await rig.hass.async_block_till_done()
     assert not rig.calls
+
+
+async def test_moving_nested_alarm_action_does_not_export_or_lose_pin(editor, tmp_path):
+    rig = editor
+    step = {"service": "alarm_control_panel.alarm_disarm", "data": {"code": "7149"}}
+    config = {"alias": "Alarm", "triggers": [], "actions": [
+        {"choose": [{"conditions": "{{ true }}", "sequence": [step]}]},
+        {"repeat": {"count": 1, "sequence": []}},
+    ]}
+    request = command(rig, config, target="new_" + "5" * 32, base_hash="0" * 64)
+    saved = (await edit(rig, approved(rig, request)))["data"]
+    assert "7149" not in str(saved)
+    moved = saved["config"]
+    sequence = moved["actions"][0]["choose"][0]["sequence"]
+    moved["actions"][1]["repeat"]["sequence"].append({"parallel": [sequence.pop()]})
+    update = command(rig, moved, target=saved["item"]["id"], base_hash=saved["hash"])
+    assert (await edit(rig, update))["error"] == "confirmation_required"
+    result = await edit(rig, approved(rig, update, nonce="move"))
+    assert result["data"]["config"] == moved
+    text = (tmp_path / "automations.yaml").read_text()
+    assert "7149" in text and "[redacted]" not in text
+    assert not rig.calls

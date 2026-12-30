@@ -104,3 +104,18 @@ def test_nested_device_and_indirect_actions_listed_once_without_values():
         "alarm_control_panel.arm_home", "cover.open_tilt", "cover.set_tilt_position",
         "remote.send_command", "service_template", "switch.turn_on",
     ]
+
+
+def test_redacted_actions_cannot_be_duplicated_retargeted_or_used_as_event_payload():
+    from custom_components.home3d.automation_write import _restore
+    from custom_components.home3d.signing import SignatureError
+
+    original = {"action": [{"service": "alarm_control_panel.alarm_disarm", "data": {"code": "7149"}}]}
+    step = mask_result(original, None)["action"][0]
+    for actions in (
+        [step, {"sequence": [step.copy()]}],
+        [{"if": "{{ true }}", "then": [step | {"target": {"entity_id": "alarm_control_panel.other"}}]}],
+        [{"event": "public", "event_data": {"sequence": [step]}}],
+    ):
+        with pytest.raises(SignatureError):
+            _restore({"action": actions}, original)

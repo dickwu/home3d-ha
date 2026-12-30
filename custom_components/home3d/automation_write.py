@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import json
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,7 @@ from homeassistant.helpers.json import json_dumps
 from homeassistant.util.file import write_utf8_file_atomic
 
 from .automation_catalog import CatalogItem, async_catalog
-from .automation_editor import async_validate, check_config, check_depth
+from .automation_editor import async_validate, block_slots, check_config, check_depth
 from .automation_helpers import mask_result, requires_approval
 from .signing import SignatureError
 
@@ -45,6 +45,36 @@ def _has_placeholder(value: Any) -> bool:
     return value == "[redacted]"
 
 
+def _action_leaves(blocks: Any) -> Iterator[dict]:
+    """Descend exclusively through action slots, never into event or service data."""
+    for block in blocks if isinstance(blocks, list) else [blocks]:
+        if not isinstance(block, dict):
+            continue
+        children = [items for kind, _, items in block_slots(block) if kind == "actions"]
+        if not children:
+            yield block
+        for items in children:
+            yield from _action_leaves(items)
+
+
+def _restore_actions(value: Any, original: Any) -> Any:
+    # An unchanged action with a PIN can move between nests. Never copy a PIN
+    # twice, select between ambiguous originals or re-use one on a new target.
+    available: dict[str, list[dict]] = {}
+    for block in _action_leaves(original):
+        masked = mask_result(block, None)
+        if masked != block:
+            available.setdefault(digest(masked), []).append(block)
+    result = deepcopy(value)
+    for block in _action_leaves(result):
+        if _has_placeholder(block):
+            matches = available.pop(digest(block), [])
+            if len(matches) != 1:
+                raise SignatureError("validation_failed")
+            block.update(matches[0])
+    return result
+
+
 def _restore(config: dict, original: dict) -> dict:
     """Keep secrets in HA, only restoring an entire unchanged block in its own section."""
     if not _has_placeholder(config):
@@ -54,7 +84,9 @@ def _restore(config: dict, original: dict) -> dict:
         if not _has_placeholder(value):
             continue
         old = original.get(key)
-        if isinstance(value, list) and isinstance(old, list):
+        if key in {"action", "actions"}:
+            result[key] = _restore_actions(value, old)
+        elif isinstance(value, list) and isinstance(old, list):
             available = old.copy()
             result[key] = []
             for block in value:
