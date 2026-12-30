@@ -407,3 +407,16 @@ automation.run to the saved hash and the payload hash of UTF-8 {}. HA checks
 the current version and dispatches only automation.trigger to the resolved
 automation entity. Success returns HADetail and indicates dispatch, not
 completion. No caller-supplied variables, service, or condition override.
+
+#### P4 scripts and scenes
+
+POST validate and the corresponding query args accept an optional domain
+(automation by default, script or scene). The payload_hash still covers only
+config. Use the P2 create, duplicate, conflict and delete conventions on
+scripts/{id} and scenes/{id}. HA owns the script mapping key outside config.
+Scenes retain their id on update and omit it on create. Preserve script fields,
+mode and sequence, and scalar or structured scene entity states and attributes.
+Save approval binds script.save or scene.save. Every run follows P3 with
+script.run or scene.run and an empty payload, dispatching only the matching
+domain's turn_on for the resolved entity. Enable and disable remain exclusive
+to automations. Blueprint inputs remain outside this editor.

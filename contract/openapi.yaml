@@ -905,7 +905,7 @@ paths:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
     post:
-      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [config], properties: {config: {type: object}}, additionalProperties: false}}}}
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [config], properties: {config: {type: object}, domain: {type: string, enum: [automation, script, scene], default: automation}}, additionalProperties: false}}}}
       responses:
         '200': {description: HA result, content: {application/json: {schema: {$ref: '#/components/schemas/HAValidation'}}}}
         '400': {$ref: '#/components/responses/Error'}
