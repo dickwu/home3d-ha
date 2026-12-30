@@ -1,0 +1,6 @@
+{
+  "HABlueprints": {"items": [{"path":"demo/light.yaml","name":"Light","inputs":[{"key":"lamp","name":"Lamp","required":true,"selector":{"entity":{"domain":"light"}}}]}]},
+  "HABlueprintImport": {"command_id":"cmd_a","url":"https://raw.githubusercontent.com/demo/repo/main/light.yaml"},
+  "substitute": {"config":{"alias":"Light","use_blueprint":{"path":"demo/light.yaml","input":{"lamp":"light.entry"}}}},
+  "HABlueprintPreview": {"config":{"alias":"Light","actions":[{"action":"light.turn_on","target":{"entity_id":"light.entry"}}]},"sensitive":[]}
+}

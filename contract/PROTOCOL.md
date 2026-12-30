@@ -420,3 +420,24 @@ Save approval binds script.save or scene.save. Every run follows P3 with
 script.run or scene.run and an empty payload, dispatching only the matching
 domain's turn_on for the resolved entity. Enable and disable remain exclusive
 to automations. Blueprint inputs remain outside this editor.
+
+#### P5 automation blueprints
+
+These editor operations require an active owner/admin with remote access.
+GET blueprints (blueprint.list {}) returns HABlueprints. Each path is an
+installed automation catalog key only. Never resolve caller paths on disk.
+Flatten input sections, retaining HA selector descriptors and defaults.
+POST blueprints/substitute (blueprint.substitute {config}) previews the full
+automation draft, returning HABlueprintPreview or 422 HAEditorError. Never
+execute the preview. Use the installed blueprint for validation and sensitivity
+checks. Preserve use_blueprint.path and edit use_blueprint.input in place,
+saving the original unexpanded draft through automation.save. Require approval
+for blueprint saves and runs. Do not return secrets in previews or inputs.
+
+POST blueprints/import {command_id,url} with If-Match of 64 quoted zeroes
+signs blueprint.import with target automation, zero base hash and payload
+{url}. Return the installed HABlueprint. Only canonical HTTPS raw.githubusercontent.com
+owner/repo/ref/...yaml URLs (ASCII path segments, no dot segments, credentials,
+ports, query, fragment or redirects) are allowed. Limit download to 256 KiB.
+Install new automation blueprints only, never overwrite. Audit host only
+alongside standard operation metadata. No offline queue.

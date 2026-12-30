@@ -612,6 +612,7 @@
               "enum": [
                 "capabilities",
                 "blueprint.list",
+                "blueprint.substitute",
                 "related",
                 "device-automations",
                 "trace.list",
@@ -773,6 +774,17 @@
                     "id",
                     "run_id"
                   ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {"const": "blueprint.substitute"},
+                "args": {
+                  "type": "object",
+                  "required": ["config"],
+                  "properties": {"config": {"type": "object"}},
                   "additionalProperties": false
                 }
               }
@@ -1661,6 +1673,7 @@
         },
         "op": {
           "enum": [
+            "blueprint.import",
             "automation.save",
             "automation.delete",
             "automation.run",

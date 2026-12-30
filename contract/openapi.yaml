@@ -873,11 +873,39 @@ paths:
       - {name: home_id, in: path, required: true, schema: {type: string}}
     get:
       responses:
-        '200': {description: HA result, content: {application/json: {schema: {type: object}}}}
+        '200': {description: HA result, content: {application/json: {schema: {$ref: '#/components/schemas/HABlueprints'}}}}
         '400': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /v1/homes/{home_id}/ha/blueprints/substitute:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [config], properties: {config: {type: object}}, additionalProperties: false}}}}
+      responses:
+        '200': {description: HA result, content: {application/json: {schema: {$ref: '#/components/schemas/HABlueprintPreview'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
+        '422': {description: Invalid blueprint, content: {application/json: {schema: {$ref: '#/components/schemas/HAEditorError'}}}}
+  /v1/homes/{home_id}/ha/blueprints/import:
+    parameters:
+      - {name: home_id, in: path, required: true, schema: {type: string}}
+    post:
+      parameters:
+        - {name: If-Match, in: header, required: true, schema: {type: string, pattern: '^"0{64}"$'}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/HABlueprintImport'}}}}
+      responses:
+        '200': {description: HA result, content: {application/json: {schema: {$ref: '#/components/schemas/HABlueprint'}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        '412': {$ref: '#/components/responses/Error'}
+        '422': {description: Invalid blueprint, content: {application/json: {schema: {$ref: '#/components/schemas/HAEditorError'}}}}
   /v1/homes/{home_id}/ha/related:
     parameters:
       - {name: home_id, in: path, required: true, schema: {type: string}}
@@ -1567,6 +1595,43 @@ components:
               id: {type: string}
               name: {type: string}
               floor_id: {type: string}
+    HABlueprintImport:
+      type: object
+      required: [command_id, url]
+      additionalProperties: false
+      properties:
+        command_id: {type: string, pattern: '^[A-Za-z0-9_-]{1,128}$'}
+        url: {type: string, maxLength: 2048, pattern: '^https://raw[.]githubusercontent[.]com/([a-zA-Z0-9._-]+/){3,}[a-zA-Z0-9._-]+[.]yaml$'}
+    HABlueprints:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/HABlueprint'}}
+    HABlueprint:
+      type: object
+      required: [path, name, inputs]
+      properties:
+        path: {type: string}
+        name: {type: string}
+        description: {type: string}
+        inputs:
+          type: array
+          items:
+            type: object
+            required: [key, name, required]
+            properties:
+              key: {type: string}
+              name: {type: string}
+              description: {type: string}
+              required: {type: boolean}
+              selector: {type: object}
+              default: {}
+    HABlueprintPreview:
+      type: object
+      required: [config, sensitive]
+      properties:
+        config: {type: object}
+        sensitive: {type: array, items: {type: string}}
     HAItem:
       type: object
       additionalProperties: false
