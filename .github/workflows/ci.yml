@@ -36,18 +36,20 @@ jobs:
 
   tests:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ha: ["2026.11.0", "2026.12.3"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - name: Install ruff and test venv
-        run: |
-          python -m venv .venv-ci
-          .venv-ci/bin/python -m pip install --upgrade pip
-          .venv-ci/bin/pip install ruff pytest pytest-asyncio pytest-timeout pytest-homeassistant-custom-component jsonschema
-          ./tools/patch_harness.sh .venv-ci
+      - name: Install uv
+        run: python -m pip install uv
+      - name: Install HA test venv for the supported release
+        run: ./tools/setup_venv.sh "${{ matrix.ha }}" .venv-ci
       - name: Lint with ruff
-        run: .venv-ci/bin/ruff check .
+        run: uvx ruff check .
       - name: Run tests
         run: .venv-ci/bin/python tools/run_tests.py -q
