@@ -209,7 +209,7 @@ class AutomationBridge:
         return {
             "item": summary(item),
             "hash": digest(config),
-            "config": mask_result(config, visible, names),
+            "config": mask_result(item.projection(config), visible, names),
         }
 
     async def _async_read(

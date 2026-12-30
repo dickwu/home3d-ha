@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from .automation_adapters import Domain, async_read_config, async_related
+from .automation_adapters import Domain, async_blueprints, async_read_config, async_related
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +19,14 @@ class CatalogItem:
     summary: dict[str, Any]
     config: dict[str, Any]
     trace_id: str | None
+    private_inputs: frozenset[str] = frozenset()
+
+    def projection(self, config: dict) -> dict:
+        if not self.private_inputs:
+            return config
+        instance = config["use_blueprint"]
+        values = {k: "[redacted]" if k in self.private_inputs else v for k, v in instance["input"].items()}
+        return {**config, "use_blueprint": {**instance, "input": values}}
 
 
 def _secret(value: Any) -> bool:
@@ -88,6 +96,7 @@ async def async_catalog(hass: HomeAssistant, domain: Domain) -> list[CatalogItem
             states.append(State(ref, "unavailable", {"friendly_name": name}))
 
     items = []
+    catalog = None
     for state in states:
         ref = state.entity_id
         entity = component.get_entity(ref) if component else None
@@ -120,7 +129,21 @@ async def async_catalog(hass: HomeAssistant, domain: Domain) -> list[CatalogItem
             "source": source,
             "editable": editable,
         }
-        items.append(CatalogItem(summary, _without_secrets(config), key if domain != "scene" else None))
+        private = frozenset()
+        instance = config.get("use_blueprint")
+        if isinstance(instance, dict) and isinstance(instance.get("input"), dict):
+            from homeassistant.components.blueprint.models import Blueprint
+
+            from .automation_blueprints import secret_inputs
+
+            if catalog is None:
+                catalog = await async_blueprints(hass, domain)
+            blueprint = catalog.get(instance.get("path"))
+            private = (
+                secret_inputs(blueprint) if isinstance(blueprint, Blueprint) else frozenset(instance["input"])
+            )
+        trace_id = key if domain != "scene" else None
+        items.append(CatalogItem(summary, _without_secrets(config), trace_id, private))
     return items
 
 

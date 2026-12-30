@@ -55,3 +55,23 @@ async def test_catalog_only(hass, tmp_path, monkeypatch):
     with pytest.raises(SignatureError):
         await bp.async_substitute(hass, {"use_blueprint": {"path": "unknown.yaml"}})
     lookup.assert_not_called()
+
+
+async def test_import_reauthorizes_and_never_replaces_existing_files(hass, tmp_path, monkeypatch):
+    hass.config.config_dir = str(tmp_path)
+    data = b"blueprint: {name: Local, domain: automation}\ntriggers: []\nactions: []"
+    monkeypatch.setattr(bp, "_download", AsyncMock(return_value=data))
+    authorize = AsyncMock(side_effect=SignatureError("stale_policy"))
+    with pytest.raises(SignatureError, match="stale_policy"):
+        await bp.async_import(hass, URL, authorize)
+    assert not list(tmp_path.rglob("*.yaml"))
+    authorize.side_effect = None
+    installed = await bp.async_import(hass, URL, authorize)
+    path = bp.async_get_blueprints(hass).blueprint_folder / installed["path"]
+    original = path.read_bytes()
+    monkeypatch.setattr(bp, "_download", AsyncMock(return_value=data.replace(b"Local", b"Different")))
+    with pytest.raises(SignatureError, match="version_conflict"):
+        await bp.async_import(hass, URL, authorize)
+    assert path.read_bytes() == original
+    await bp.async_get_blueprints(hass).async_reset_cache()
+    assert installed in (await bp.async_list(hass))["items"]

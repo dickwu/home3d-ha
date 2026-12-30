@@ -35,7 +35,10 @@ def detail(item: CatalogItem) -> dict:
     check_depth(item.config)
     config = json.loads(json_dumps(item.config))
     check_config(config)
-    return {"item": item.summary, "hash": digest(config), "config": mask_result(config, None)}
+    return {
+        "item": item.summary, "hash": digest(config),
+        "config": mask_result(item.projection(config), None),
+    }
 
 
 def _has_placeholder(value: Any) -> bool:
@@ -266,6 +269,8 @@ async def _apply(
             instance = config.get("use_blueprint")
             if not isinstance(instance, dict) or instance.get("path") != original["use_blueprint"]["path"]:
                 raise SignatureError("bad_request")
+            if _has_placeholder(instance) and instance == current["config"]["use_blueprint"]:
+                config = {**config, "use_blueprint": original["use_blueprint"]}
         if action == "save" and domain != "script" and config.get("id") != key:
             raise SignatureError("bad_request")
         if action in {"enable", "disable", "run"}:

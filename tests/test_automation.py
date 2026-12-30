@@ -520,6 +520,8 @@ blueprint:
           selector:
             entity:
               domain: light
+        entry:
+          default: "default-pin"
         level:
           default: 128
           selector:
@@ -537,7 +539,7 @@ actions:
       brightness: !input level
   - action: alarm_control_panel.alarm_disarm
     data:
-      code: "private-pin"
+      code: !input entry
 """)
     monkeypatch.setattr(bp, "_download", download)
     add = command(rig, {"url": url}, op="blueprint.import", target="automation", base_hash="0" * 64)
@@ -548,7 +550,8 @@ actions:
     assert "data" in installed, installed
     item = installed["data"]
     assert item["inputs"][0]["selector"]["entity"]
-    assert item["inputs"][1]["default"] == 128
+    assert "default" not in item["inputs"][1]
+    assert item["inputs"][2]["default"] == 128
     assert item["inputs"][0]["required"] and not item["inputs"][1]["required"]
     assert (await edit(rig, add))["data"] == item
     download.assert_awaited_once_with(url)
@@ -561,7 +564,7 @@ actions:
     }
     assert (await query(rig, "blueprint.substitute", config=config))["error"] == "forbidden"
     preview = await query(rig, "blueprint.substitute", actor=OWNER, config=config)
-    assert "private-pin" not in str(preview)
+    assert "default-pin" not in str(preview)
     assert preview["data"]["config"]["actions"][0]["data"]["brightness"] == 128
     assert "alarm_control_panel.alarm_disarm" in preview["data"]["sensitive"]
     validation = await query(rig, "validate", actor=OWNER, config=config)
@@ -585,3 +588,10 @@ actions:
     run = command(rig, op="automation.run", target=target, base_hash=updated["hash"])
     assert (await edit(rig, run))["error"] == "confirmation_required"
     assert (await edit(rig, approved(rig, run, "run")))["data"]["hash"] == updated["hash"]
+    changed["use_blueprint"]["input"]["entry"] = "private-pin"
+    secret = command(rig, changed, target=target, base_hash=updated["hash"])
+    protected = await edit(rig, approved(rig, secret, "secret"))
+    assert protected["data"]["config"]["use_blueprint"]["input"]["entry"] == "[redacted]"
+    assert "private-pin" not in str(await query(rig, "automation.get", actor=OWNER, id=target))
+    assert "private-pin" not in str(protected)
+    assert "private-pin" in (tmp_path / "automations.yaml").read_text()

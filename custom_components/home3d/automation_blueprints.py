@@ -12,6 +12,7 @@ import aiohttp
 import yaml
 from homeassistant.components.automation.config import AUTOMATION_BLUEPRINT_SCHEMA
 from homeassistant.components.automation.helpers import async_get_blueprints
+from homeassistant.components.blueprint.errors import FileAlreadyExists
 from homeassistant.components.blueprint.models import Blueprint, BlueprintInputs
 from homeassistant.components.blueprint.schemas import BLUEPRINT_INSTANCE_FIELDS
 from homeassistant.exceptions import HomeAssistantError
@@ -74,15 +75,41 @@ def _parse(raw: bytes) -> Blueprint:
     return blueprint
 
 
+def secret_inputs(blueprint: Blueprint) -> frozenset[str]:
+    """An author can wire an innocuously named !input straight to alarm data.code."""
+    secret = set()
+
+    def visit(node):
+        if isinstance(node, list):
+            for item in node:
+                visit(item)
+        elif isinstance(node, dict):
+            for key, value in node.items():
+                if isinstance(key, str) and mask_result({key: None}, None)[key] == "[redacted]":
+                    secret.update(ha_yaml.extract_inputs(value))
+                else:
+                    visit(value)
+
+    for key, spec in blueprint.inputs.items():
+        selector = (spec or {}).get("selector", {})
+        if (selector.get("text") or {}).get("type") == "password":
+            secret.add(key)
+    visit(blueprint.data)
+    return frozenset(secret)
+
+
 def _describe(path: str, blueprint: Blueprint) -> dict:
     inputs = []
+    private = secret_inputs(blueprint)
     for key, spec in blueprint.inputs.items():
         spec = spec or {}
         row = {"key": key, "name": spec.get("name", key), "required": "default" not in spec}
         for field in ("description", "selector", "default"):
             if field in spec:
                 row[field] = spec[field]
-        if "default" in row and mask_result({key: row["default"]}, None)[key] != row["default"]:
+        if "default" in row and (
+            key in private or mask_result({key: row["default"]}, None)[key] != row["default"]
+        ):
             del row["default"]
         inputs.append(row)
     result = {"path": path, "name": blueprint.name, "inputs": inputs}
@@ -111,13 +138,18 @@ async def async_import(hass, url, authorize) -> dict:
             raise SignatureError("version_conflict")
         await authorize()
         await store.async_add_blueprint(blueprint, path, allow_override=False)
-    except SignatureError:
-        raise
+    except FileAlreadyExists as err:
+        raise SignatureError("version_conflict") from err
     except (aiohttp.ClientError, TimeoutError, OSError) as err:
         raise SignatureError("unavailable") from err
     except (ValueError, TypeError, yaml.YAMLError, HomeAssistantError) as err:
         raise SignatureError("validation_failed") from err
     return description
+
+
+class MissingInputs(ValueError):
+    def __init__(self, missing: list[str]) -> None:
+        self.missing = missing
 
 
 async def async_substitute(hass, config: dict) -> dict:
@@ -127,6 +159,9 @@ async def async_substitute(hass, config: dict) -> dict:
     if not isinstance(blueprint, Blueprint) or blueprint.validate():
         raise SignatureError("validation_failed")
     inputs = BlueprintInputs(blueprint, instance)
+    missing = set(blueprint.inputs) - inputs.inputs_with_default.keys()
+    if missing:
+        raise MissingInputs(sorted(missing))
     inputs.validate()
     expanded = inputs.async_substitute()
     check_depth(expanded)
