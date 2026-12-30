@@ -14,8 +14,16 @@ from homeassistant import const
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_dumps
 
+from .automation_blueprints import async_import, async_list
 from .automation_catalog import CatalogItem, async_catalog, async_related_items
-from .automation_editor import MAX_CONFIG, async_choices, async_validate, check_config, check_depth
+from .automation_editor import (
+    MAX_CONFIG,
+    async_choices,
+    async_preview,
+    async_validate,
+    check_config,
+    check_depth,
+)
 from .automation_helpers import capabilities, mask_result, requires_approval
 from .automation_traces import async_timeline
 from .automation_write import async_apply, digest
@@ -38,11 +46,14 @@ _READS = {
     "trace.list": {"id"},
     "trace.get": {"id", "run_id"},
     "blueprint.list": set(),
+    "blueprint.substitute": {"config"},
     "related": {"entity_id"},
     "device-automations": {"device_id"},
     "validate": {"config"},
 }
+_EDITOR = {"validate", "device-automations", "blueprint.list", "blueprint.substitute"}
 _WRITES = {
+    "blueprint.import",
     "automation.enable", "automation.disable",
     *(f"{kind}.{op}" for kind in _KINDS for op in ("save", "delete", "run")),
 }
@@ -94,7 +105,13 @@ def _payload(body: dict[str, Any]) -> dict[str, Any]:
     check_config(config)
     if body["op"].endswith(".run") and raw != b"{}":
         raise SignatureError("bad_request")
-    if not body["op"].endswith(".save") and config:
+    if body["op"] == "blueprint.import":
+        if (
+            config.keys() != {"url"} or body["target"] != "automation"
+            or body["base_hash"] != "0" * 64 or "approval" in body
+        ):
+            raise SignatureError("bad_request")
+    elif not body["op"].endswith(".save") and config:
         raise SignatureError("bad_request")
     return config
 
@@ -124,7 +141,7 @@ class AutomationBridge:
         member = self._member(actor, msg["device_id"])
         _arguments(msg["op"], msg["args"])
         manager = member["role"] in ADMIN_ROLES
-        if msg["op"] in {"validate", "device-automations"} and not manager:
+        if msg["op"] in _EDITOR and not manager:
             raise SignatureError("forbidden")
         op, args = msg["op"], msg["args"]
         hass = self.engine.hass
@@ -133,16 +150,18 @@ class AutomationBridge:
             if self._member(actor, msg["device_id"])["role"] in ADMIN_ROLES:
                 return data
             return mask_result(data, set(self.engine.store.visible(actor)))
-        if op == "blueprint.list":
-            raise SignatureError("unsupported_ha")
         if const.__short_version__ not in {"2026.11", "2026.12"}:
             raise SignatureError("unsupported_ha")
 
-        if op in {"validate", "device-automations"}:
-            task = (
-                async_validate(hass, args["config"], args.get("domain", "automation"))
-                if op == "validate" else async_choices(hass, args)
-            )
+        if op in _EDITOR:
+            if op == "blueprint.list":
+                task = async_list(hass)
+            elif op == "blueprint.substitute":
+                task = async_preview(hass, args["config"])
+            elif op == "validate":
+                task = async_validate(hass, args["config"], args.get("domain", "automation"))
+            else:
+                task = async_choices(hass, args)
             result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(task, hass.loop))
             if self._member(actor, msg["device_id"])["role"] not in ADMIN_ROLES:
                 raise SignatureError("forbidden")
@@ -236,7 +255,7 @@ class AutomationBridge:
             raise SignatureError("wrong_link")
         if type(body["tunnel_epoch"]) is not int or body["tunnel_epoch"] != self.engine.tunnel.epoch:
             raise SignatureError("stale_epoch")
-        if body["op"].endswith(".run") and not store.connected:
+        if (body["op"].endswith(".run") or body["op"] == "blueprint.import") and not store.connected:
             raise SignatureError("offline")
         now = store.clock.now()
         if type(body["expires_at"]) is not int or body["expires_at"] > now + COMMAND_MAX_TTL:
@@ -292,6 +311,14 @@ class AutomationBridge:
                 if previous[1] != fingerprint:
                     raise SignatureError("replayed")
                 outcome = previous[3]
+                if isinstance(outcome, dict) and "path" in outcome:
+                    catalog = await self.query({
+                        "type": "automation.query", "request_id": command_id,
+                        "member_id": body["actor"], "device_id": body["device_id"],
+                        "op": "blueprint.list", "args": {},
+                    })
+                    self._authorize(body)
+                    return next((i for i in catalog["items"] if i["path"] == outcome["path"]), "not_found")
                 if isinstance(outcome, dict) and "id" in outcome:
                     # Never persist config or credentials in the retry cache.
                     data = await self.query({
@@ -325,14 +352,19 @@ class AutomationBridge:
             result: str | dict = "unsupported_ha"
             if const.__short_version__ in {"2026.11", "2026.12"}:  # _payload checked _WRITES
                 try:
-                    result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(
-                        async_apply(self.engine.hass, body, config, authorize), self.engine.hass.loop
-                    ))
+                    hass = self.engine.hass
+                    task = (
+                        async_import(hass, config["url"], authorize) if body["op"] == "blueprint.import"
+                        else async_apply(hass, body, config, authorize)
+                    )
+                    result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(task, hass.loop))
                 except SignatureError as err:
                     result = err.code
                 except Exception:
                     result = "unsupported_ha"
-            if isinstance(result, dict) and "item" in result:
+            if isinstance(result, dict) and "path" in result:
+                outcome = {"path": result["path"]}
+            elif isinstance(result, dict) and "item" in result:
                 outcome = {"id": result["item"]["id"], "hash": result["hash"]}
             elif isinstance(result, dict) and "message" in result:
                 outcome = result["message"]

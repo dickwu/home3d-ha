@@ -77,7 +77,7 @@ async def test_member_queries_and_strict_args(rig, monkeypatch):
         assert (await query(rig, op, **args))["error"] == "not_found"
     for op in ("automation.list", "scene.list", "script.list"):
         assert (await query(rig, op))["data"] == {"items": []}
-    assert (await query(rig, "blueprint.list"))["error"] == "unsupported_ha"
+    assert (await query(rig, "blueprint.list"))["error"] == "forbidden"
     assert (await query(rig, "device-automations", device_id="ha_1"))["error"] == "forbidden"
     assert (await query(rig, "device-automations", actor=OWNER, device_id="ha_1"))["error"] == "not_found"
     assert (await query(rig, "device-automations", actor=OWNER, entity_id="light.kitchen"))["data"]
@@ -498,3 +498,90 @@ async def test_script_scene_boundaries(rig, domain, config):
     assert await submit(rig, command(rig, config, op=f"{domain}.run")) == "bad_request"
     result = await query(rig, "validate", actor=OWNER, domain=domain, config=config)
     assert result["data"]["sensitive"] and not result["data"]["issues"]
+
+
+async def test_blueprint_lifecycle(editor, monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+
+    from custom_components.home3d import automation_blueprints as bp
+
+    rig = editor
+    url = "https://raw.githubusercontent.com/demo/repo/main/alarm.yaml"
+    download = AsyncMock(return_value=b"""
+blueprint:
+  name: Event light
+  domain: automation
+  input:
+    devices:
+      name: Devices
+      input:
+        lamp:
+          name: Lamp
+          selector:
+            entity:
+              domain: light
+        level:
+          default: 128
+          selector:
+            number:
+              min: 1
+              max: 255
+triggers:
+  - trigger: event
+    event_type: home3d_fixture
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: !input lamp
+    data:
+      brightness: !input level
+  - action: alarm_control_panel.alarm_disarm
+    data:
+      code: "private-pin"
+""")
+    monkeypatch.setattr(bp, "_download", download)
+    add = command(rig, {"url": url}, op="blueprint.import", target="automation", base_hash="0" * 64)
+    assert (await edit(rig, add | {"actor": RESIDENT}))["error"] == "forbidden"
+    assert (await edit(rig, add | {"target": "bad"}))["error"] == "bad_request"
+    download.assert_not_called()
+    installed = await edit(rig, add)
+    assert "data" in installed, installed
+    item = installed["data"]
+    assert item["inputs"][0]["selector"]["entity"]
+    assert item["inputs"][1]["default"] == 128
+    assert item["inputs"][0]["required"] and not item["inputs"][1]["required"]
+    assert (await edit(rig, add))["data"] == item
+    download.assert_awaited_once_with(url)
+    assert "private-pin" not in str(item)
+    assert url not in str(rig.engine.tunnel.automation.results)
+    assert item in (await query(rig, "blueprint.list", actor=OWNER))["data"]["items"]
+    config = {
+        "alias": "Test blueprint", "description": "Preserve me",
+        "use_blueprint": {"path": item["path"], "input": {"lamp": "light.hidden", "extra": [1, True]}},
+    }
+    assert (await query(rig, "blueprint.substitute", config=config))["error"] == "forbidden"
+    preview = await query(rig, "blueprint.substitute", actor=OWNER, config=config)
+    assert "private-pin" not in str(preview)
+    assert preview["data"]["config"]["actions"][0]["data"]["brightness"] == 128
+    assert "alarm_control_panel.alarm_disarm" in preview["data"]["sensitive"]
+    validation = await query(rig, "validate", actor=OWNER, config=config)
+    assert validation["data"]["sensitive"] == ["alarm_control_panel.alarm_disarm", "use_blueprint"]
+    create = command(rig, config, target="new_" + "e" * 32, base_hash="0" * 64)
+    assert (await edit(rig, create))["error"] == "confirmation_required"
+    saved = (await edit(rig, approved(rig, create, "create")))["data"]
+    assert saved["config"] == config | {"id": "e" * 32}
+    assert saved["item"]["source"] == "blueprint" and saved["item"]["editable"]
+    target = saved["item"]["id"]
+    member_detail = (await query(rig, "automation.get", id=target))["data"]
+    assert not member_detail["item"]["editable"]
+    assert member_detail["config"]["use_blueprint"]["input"] == "[redacted]"
+    changed = saved["config"]
+    changed["use_blueprint"]["input"]["level"] = 99
+    update = command(rig, changed, target=target, base_hash=saved["hash"])
+    updated = (await edit(rig, approved(rig, update, "update")))["data"]
+    assert updated["config"] == changed
+    assert "use_blueprint" in (tmp_path / "automations.yaml").read_text()
+    assert "alarm_disarm" not in (tmp_path / "automations.yaml").read_text()
+    run = command(rig, op="automation.run", target=target, base_hash=updated["hash"])
+    assert (await edit(rig, run))["error"] == "confirmation_required"
+    assert (await edit(rig, approved(rig, run, "run")))["data"]["hash"] == updated["hash"]

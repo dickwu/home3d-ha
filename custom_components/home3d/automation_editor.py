@@ -109,6 +109,26 @@ def _scene_issues(config: dict, err: Exception) -> list[dict]:
     return [_issue(path, getattr(err, "msg", str(err)))]
 
 
+async def async_preview(hass: HomeAssistant, config: dict) -> dict:
+    from .automation_blueprints import async_substitute
+
+    try:
+        expanded = await async_substitute(hass, config)
+        if "use_blueprint" in expanded:
+            raise SignatureError("validation_failed")
+    except (probatio.Invalid, HomeAssistantError, SignatureError, ValueError, TypeError) as err:
+        missing = getattr(err, "missing", None)
+        paths = [["use_blueprint", "input", name] for name in sorted(missing)] if missing else []
+        return {
+            "message": "validation_failed",
+            "issues": [_issue(path, "Invalid blueprint input") for path in paths or [["use_blueprint"]]],
+        }
+    validation = await async_validate(hass, expanded)
+    if validation["issues"]:
+        return {"message": "validation_failed", "issues": validation["issues"]}
+    return {"config": mask_result(expanded, None), "sensitive": validation["sensitive"]}
+
+
 async def async_validate(hass: HomeAssistant, config: dict, domain: Domain = "automation") -> dict:
     """Use the editor's complete validator; never write HA's normalized return value."""
     from homeassistant.components.automation.config import async_validate_config_item
@@ -116,7 +136,13 @@ async def async_validate(hass: HomeAssistant, config: dict, domain: Domain = "au
 
     issues = []
     if "use_blueprint" in config:
-        raise SignatureError("read_only_yaml")
+        if domain != "automation":
+            raise SignatureError("read_only_yaml")
+        preview = await async_preview(hass, config)
+        return {
+            "issues": preview.get("issues", []),
+            "sensitive": sorted(set(preview.get("sensitive", [])) | {"use_blueprint"}),
+        }
     try:
         if domain == "automation":
             await async_validate_config_item(hass, config.get("id", ""), deepcopy(config))

@@ -222,8 +222,6 @@ async def _dispatch(hass, domain, ref, key, expected) -> None:
         scene = entity.scene_config
         loaded = _scene_fingerprint(scene.name, scene.icon, scene.states)
     else:
-        if entity.referenced_blueprint:
-            raise SignatureError("version_conflict")
         loaded = digest(json.loads(json_dumps(entity.raw_config)))
     if loaded != expected:
         raise SignatureError("version_conflict")
@@ -257,17 +255,24 @@ async def _apply(
         if not item:
             raise SignatureError("not_found")
         key = _key(item, domain)
-        if not item.summary["editable"] or item.summary["source"] != "ui" or not key:
+        blueprint = domain == "automation" and item.summary["source"] == "blueprint"
+        if not item.summary["editable"] or (item.summary["source"] != "ui" and not blueprint) or not key:
             raise SignatureError("read_only_yaml")
         current = detail(item)
         if base != current["hash"]:
             return {"message": "version_conflict", "current": current}
         original = item.config
+        if action == "save" and blueprint:
+            instance = config.get("use_blueprint")
+            if not isinstance(instance, dict) or instance.get("path") != original["use_blueprint"]["path"]:
+                raise SignatureError("bad_request")
         if action == "save" and domain != "script" and config.get("id") != key:
             raise SignatureError("bad_request")
         if action in {"enable", "disable", "run"}:
             ref = item.summary["entity_id"]
             if action == "run":
+                if blueprint and (await async_validate(hass, original))["issues"]:
+                    raise SignatureError("validation_failed")
                 expected = await _expected_run(hass, editor, domain, key, original)
             if await hass.async_add_executor_job(_snapshot, path) != before:
                 raise SignatureError("version_conflict")
