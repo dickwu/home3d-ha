@@ -2,8 +2,12 @@
   "domain": "home3d",
   "name": "Home3D",
   "after_dependencies": [
+    "blueprint",
+    "config",
     "network",
     "recorder",
+    "search",
+    "trace",
     "zeroconf"
   ],
   "codeowners": [
