@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from .automation_adapters import async_device_automations, async_validate_block
+from .automation_adapters import Block, async_device_automations, async_validate_block
 from .automation_helpers import mask_result, sensitive_actions
 from .signing import SignatureError
 
@@ -44,6 +44,47 @@ def _issue(path, message: str) -> dict[str, str]:
     return {"path": ".".join(map(str, path)), "message": message[:512]}
 
 
+def _slots(block: dict):
+    """Walk only HA block slots, never user variables, service data or event payloads."""
+    for key in ("conditions", "and", "or", "not", "if", "while", "until"):
+        if key in block:
+            yield "conditions", [key], block[key]
+    for key in ("sequence", "then", "else", "default", "parallel"):
+        if key in block:
+            yield "actions", [key], block[key]
+    if "wait_for_trigger" in block:
+        yield "triggers", ["wait_for_trigger"], block["wait_for_trigger"]
+    if isinstance(repeat := block.get("repeat"), dict):
+        for kind, path, children in _slots(repeat):
+            yield kind, ["repeat", *path], children
+    cases = block.get("choose", [])
+    for index, case in enumerate(cases if isinstance(cases, list) else [cases]):
+        if isinstance(case, dict):
+            for kind, path, children in _slots(case):
+                yield kind, ["choose", index, *path], children
+
+
+async def _locate_errors(hass: HomeAssistant, kind: Block, blocks, prefix: list, issues: list) -> None:
+    """2026.11 platform validators can lose the entire path. Isolate only failing branches."""
+    for index, block in enumerate(blocks if isinstance(blocks, list) else [blocks]):
+        if len(issues) >= 100:
+            return
+        try:
+            await async_validate_block(hass, kind, [deepcopy(block)])
+        except (probatio.Invalid, HomeAssistantError) as err:
+            path = list(getattr(err, "path", []))
+            location = [*prefix, index]
+            if path[:1] == [0]:
+                path = path[1:]
+            elif isinstance(block, dict) and kind != "triggers":
+                before = len(issues)
+                for child_kind, slot, children in _slots(block):
+                    await _locate_errors(hass, child_kind, children, [*location, *slot], issues)
+                if len(issues) > before:
+                    continue
+            issues.append(_issue([*location, *path], getattr(err, "msg", str(err))))
+
+
 async def async_validate(hass: HomeAssistant, config: dict) -> dict:
     """Use the editor's complete validator; never write HA's normalized return value."""
     from homeassistant.components.automation.config import async_validate_config_item
@@ -59,18 +100,9 @@ async def async_validate(hass: HomeAssistant, config: dict) -> dict:
 
             issues = [_issue(e["path"], e["message"]) for e in validation_errors_as_dicts(err)]
         else:
-            # 2026.11 drops the trigger index in platform validation errors.
-            # Isolate each trigger with validate_config's native block validator.
-            key = "trigger" if "trigger" in config else "triggers"
-            blocks = config.get(key, [])
-            for index, block in enumerate(blocks if isinstance(blocks, list) else [blocks]):
-                try:
-                    await async_validate_block(hass, "triggers", [deepcopy(block)])
-                except (probatio.Invalid, HomeAssistantError) as sub:
-                    path = getattr(sub, "path", [])
-                    if path[:1] == [0]:
-                        path = path[1:]
-                    issues.append(_issue([key, index, *path], getattr(sub, "msg", str(sub))))
+            for kind in ("triggers", "conditions", "actions"):
+                key = kind[:-1] if kind[:-1] in config else kind
+                await _locate_errors(hass, kind, config.get(key, []), [key], issues)
             if not issues:
                 path = list(getattr(err, "path", []))
                 if path and path[0] in ("actions", "triggers", "conditions") and path[0][:-1] in config:

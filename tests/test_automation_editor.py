@@ -33,7 +33,7 @@ async def test_device_choices(hass):
     entity = er.async_get(hass).async_get_or_create(
         "light", "test", "hall", suggested_object_id="hall", device_id=device.id
     )
-    hass.states.async_set(entity.entity_id, "on")
+    hass.states.async_set(entity.entity_id, "on", {"supported_color_modes": ["brightness"]})
     for args in [{"entity_id": entity.entity_id}, {"device_id": device.id}]:
         choices = await async_choices(hass, args)
         on = next(t for t in choices["triggers"] if t["config"].get("type") == "turned_on")
@@ -45,6 +45,8 @@ async def test_device_choices(hass):
         assert condition["config"]["device_id"] == action["config"]["device_id"] == device.id
         assert condition["fields"][0]["name"] == "for"
         assert "metadata" not in action["config"]
+        assert any(f["name"] == "brightness_pct" and "number" in f["selector"] for f in action["fields"])
+        action["config"]["brightness_pct"] = 50
         config = {
             "triggers": [on["config"]], "conditions": [condition["config"]], "actions": [action["config"]]
         }
@@ -76,3 +78,68 @@ async def test_suggestions(hass, monkeypatch):
         "actions": [action["config"]],
     }
     assert not (await async_validate(hass, config))["issues"]
+
+
+@pytest.mark.parametrize("key", ["action", "actions", "condition", "conditions"])
+async def test_nested_validation(hass, key):
+    valid = {"condition": "template", "value_template": "{{ true }}"}
+    bad = {"condition": "state", "entity_id": "bad id", "state": "on"}
+    config = {"triggers": [{"trigger": "event", "event_type": "hello"}]}
+    if key.startswith("condition"):
+        config[key] = [valid, {"condition": "or", "conditions": [valid, bad]}]
+        config["actions"] = []
+        expected = f"{key}.1.conditions.1"
+    else:
+        config[key] = [{"delay": 1}, {"choose": [
+            {"conditions": [valid], "sequence": [{"delay": 2}, {"action": "bad service"}]},
+        ]}]
+        expected = f"{key}.1.choose.0.sequence.1"
+    before = deepcopy(config)
+    result = await async_validate(hass, config)
+    assert config == before
+    assert any(issue["path"].startswith(expected) for issue in result["issues"])
+
+
+async def test_nested_platform_error(hass):
+    missing = {"device_id": "a" * 32, "domain": "light", "type": "turn_on", "entity_id": "b" * 32}
+    config = {"trigger": [{"platform": "event", "event_type": "hello"}],
+              "action": [{"delay": 1}, {"repeat": {"count": 2, "sequence": [{"delay": 1}, missing]}}]}
+    result = await async_validate(hass, config)
+    assert any(issue["path"].startswith("action.1.repeat.sequence.1") for issue in result["issues"])
+
+
+async def test_nested_device_condition_error(hass):
+    missing = {"condition": "device", "device_id": "a" * 32, "domain": "light",
+               "type": "is_on", "entity_id": "b" * 32}
+    config = {"triggers": [{"trigger": "event", "event_type": "hello"}],
+              "actions": [{"if": [{"condition": "not", "conditions": [missing]}], "then": []}]}
+    result = await async_validate(hass, config)
+    assert any(i["path"].startswith("actions.0.if.0.conditions.0") for i in result["issues"])
+
+
+async def test_nested_visual_draft_preserves_original_config(hass):
+    trigger = {"platform": "event", "event_type": "fixture", "id": "away"}
+    condition = {"condition": "trigger", "id": "away"}
+    alarm = {"service": "alarm_control_panel.alarm_disarm",
+             "target": {"entity_id": "alarm_control_panel.home"}, "data": {"code": "fixture"}}
+    config = {
+        "trigger": trigger,
+        "condition": {"condition": "and", "conditions": [condition]},
+        "action": [
+            {"variables": {"colors": ["red", "blue"]}},
+            {"wait_template": "{{ true }}", "timeout": 3},
+            {"wait_for_trigger": [trigger]},
+            {"repeat": {"for_each": "{{ colors }}", "sequence": [
+                {"choose": [{"conditions": [condition], "sequence": [alarm]}], "default": [
+                    {"parallel": [{"sequence": [{"event": "fixture"}]}, {"delay": 1}]},
+                ]},
+            ]}},
+            {"if": [condition], "then": [{"stop": "Done"}], "else": [{"scene": "scene.night"}]},
+        ],
+    }
+    before = deepcopy(config)
+    result = await async_validate(hass, config)
+    assert not result["issues"]
+    assert "alarm_control_panel.alarm_disarm" in result["sensitive"]
+    assert "fixture" not in str(result)
+    assert config == before
