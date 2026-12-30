@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 from collections.abc import Awaitable, Callable
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -132,14 +133,37 @@ async def _apply(
         original = item.config
         if op == "automation.save" and config.get("id") != key:
             raise SignatureError("bad_request")
-        if op in {"automation.enable", "automation.disable"}:
+        if op in {"automation.enable", "automation.disable", "automation.run"}:
             ref = item.summary["entity_id"]
-            service = "turn_on" if op == "automation.enable" else "turn_off"
+            if op == "automation.run":
+                # HA's loader renames nested legacy service keys in place, even
+                # in raw_config. Reproduce that on a copy, never on the signed detail.
+                validated = await async_validate_config_item(hass, key, deepcopy(original))
+                if validated is None or not validated.raw_config:
+                    raise SignatureError("unavailable")
+                expected = json.loads(json_dumps(validated.raw_config))
             if await hass.async_add_executor_job(_snapshot, path) != before:
                 raise SignatureError("version_conflict")
             await authorize()
             if registry.async_get_entity_id("automation", "automation", key) != ref:
                 raise SignatureError("version_conflict")
+            if op == "automation.run":
+                # The editor reads disk. HA may still be executing a different version
+                # until a reload, or a package may have claimed the same unique id.
+                component = hass.data.get("automation")
+                entity = component.get_entity(ref) if component else None
+                if not (entity and entity.available and hass.services.has_service("automation", "trigger")):
+                    raise SignatureError("unavailable")
+                if (
+                    entity.unique_id != key or entity.referenced_blueprint
+                    or digest(json.loads(json_dumps(entity.raw_config))) != digest(expected)
+                ):
+                    raise SignatureError("version_conflict")
+                # HA's manual trigger skips top-level conditions. Do not wait for a
+                # delay or wait_for_trigger while holding the serialized write lock.
+                await hass.services.async_call("automation", "trigger", {"entity_id": ref}, blocking=False)
+                return current
+            service = "turn_on" if op == "automation.enable" else "turn_off"
             await hass.services.async_call("automation", service, {"entity_id": ref}, blocking=True)
             return await _updated(hass, key)
 

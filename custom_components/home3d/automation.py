@@ -88,6 +88,8 @@ def _payload(body: dict[str, Any]) -> dict[str, Any]:
     except (ValueError, RecursionError) as err:
         raise SignatureError("bad_request") from err
     check_config(config)
+    if body["op"] == "automation.run" and raw != b"{}":
+        raise SignatureError("bad_request")
     if not body["op"].endswith(".save") and config:
         raise SignatureError("bad_request")
     return config
@@ -227,6 +229,8 @@ class AutomationBridge:
             raise SignatureError("wrong_link")
         if type(body["tunnel_epoch"]) is not int or body["tunnel_epoch"] != self.engine.tunnel.epoch:
             raise SignatureError("stale_epoch")
+        if body["op"] == "automation.run" and not store.connected:
+            raise SignatureError("offline")
         now = store.clock.now()
         if type(body["expires_at"]) is not int or body["expires_at"] > now + COMMAND_MAX_TTL:
             raise SignatureError("bad_request")
@@ -314,6 +318,7 @@ class AutomationBridge:
             result: str | dict = "unsupported_ha"
             if const.__short_version__ in {"2026.11", "2026.12"} and body["op"] in {
                 "automation.save", "automation.delete", "automation.enable", "automation.disable",
+                "automation.run",
             }:
                 try:
                     result = await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(

@@ -374,3 +374,87 @@ async def test_no_mutation_if_preconditions_change_during_validation(editor, tmp
     result = await edit(rig, request)
     assert result["error"] == ("stale_policy" if race == "policy" else "version_conflict")
     assert path.read_text() == ("[]\n" if race == "policy" else "# Edited in HA\n[]\n")
+
+
+@pytest.fixture
+async def runnable(editor):
+    config = {
+        "alias": "P3 manual", "trigger": [],
+        "condition": [{"condition": "template", "value_template": "{{ false }}"}],
+        "action": [{"if": "{{ true }}", "then": [{"repeat": {"count": 1, "sequence": [
+            {"service": "lock.unlock", "target": {"entity_id": "lock.front"}},
+        ]}}]}],
+    }
+    save = command(editor, config, target="new_" + "a" * 32, base_hash="0" * 64)
+    assert (await edit(editor, save))["error"] == "confirmation_required"
+    saved = (await edit(editor, approved(editor, save, nonce="save")))["data"]
+    return saved, command(editor, op="automation.run", target=saved["item"]["id"], base_hash=saved["hash"])
+
+
+async def test_manual_run_approval_and_retry(editor, runnable, tmp_path):
+    rig = editor
+    saved, run = runnable
+    before = (tmp_path / "automations.yaml").read_bytes()
+    signed = approved(rig, run)
+    for body, error in [
+        (run, "confirmation_required"),
+        (signed | {"actor": RESIDENT}, "forbidden"),
+        (signed | {"actor": "admin"}, "not_approver"),
+        (signed | {"target": "other"}, "bad_signature"),
+        (signed | {"base_hash": "c" * 64}, "bad_signature"),
+        (approved(rig, run, ttl=-1), "expired"),
+        (signed | {"op": "automation.disable"}, "bad_signature"),
+        (command(rig, {"skip_condition": True}, op="automation.run"), "bad_request"),
+    ]:
+        assert (await edit(rig, body))["error"] == error
+    assert not rig.calls
+    result = await edit(rig, signed)
+    assert result.get("data") == saved, result
+    await rig.hass.async_block_till_done()
+    assert (await edit(rig, signed))["data"]["hash"] == saved["hash"]
+    replay = approved(rig, run | {"command_id": "another"})
+    assert (await edit(rig, replay))["error"] == "replayed"
+    await rig.hass.async_block_till_done()
+    call, = rig.calls
+    assert (call.domain, call.service, call.data["entity_id"]) == ("lock", "unlock", ["lock.front"])
+    assert (tmp_path / "automations.yaml").read_bytes() == before
+    assert "unlock" not in str(rig.engine.tunnel.automation.results)
+
+
+async def test_manual_run_rejects_stale_file_and_unloaded_changes(editor, runnable, tmp_path):
+    rig = editor
+    saved, run = runnable
+    changed = saved["config"] | {"action": []}
+    (tmp_path / "automations.yaml").write_text(json.dumps([changed]))
+    conflict = (await edit(rig, approved(rig, run)))["data"]
+    assert conflict["message"] == "version_conflict"
+    assert conflict["current"]["config"] == changed
+    fresh = run | {"command_id": "fresh", "base_hash": conflict["current"]["hash"]}
+    assert (await edit(rig, approved(rig, fresh, nonce="fresh")))["error"] == "version_conflict"
+    await rig.hass.async_block_till_done()
+    assert not rig.calls
+
+
+@pytest.mark.parametrize("error", ["stale_policy", "forbidden", "offline"])
+async def test_manual_run_rechecks_access_before_dispatch(editor, runnable, monkeypatch, error):
+    from custom_components.home3d import automation_write
+
+    rig = editor
+    _, run = runnable
+    catalog = automation_write.async_catalog
+
+    async def revoke_during_read(hass, domain):
+        items = await catalog(hass, domain)
+        if error == "stale_policy":
+            policy = rig.backend.policy(6, members())
+            await rig.engine._async_on_worker(lambda: rig.engine.store.apply_policy(policy))
+        elif error == "forbidden":
+            await rig.engine.async_set_remote_access(False)
+        else:
+            await rig.engine._async_on_worker(lambda: rig.engine.tunnel_state(connected=False))
+        return items
+
+    monkeypatch.setattr(automation_write, "async_catalog", revoke_during_read)
+    assert (await edit(rig, approved(rig, run)))["error"] == error
+    await rig.hass.async_block_till_done()
+    assert not rig.calls

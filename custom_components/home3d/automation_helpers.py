@@ -26,7 +26,7 @@ _SENSITIVE = {
 
 
 def requires_approval(op: str, config: dict) -> bool:
-    """Runs have no trusted resolved config in P0. Never trust an app's description of a run."""
+    """Manual runs always require the enrolled approver, even with an empty payload."""
     if op.endswith(".run"):
         return True
     if not op.endswith(".save"):
