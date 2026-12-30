@@ -1,6 +1,7 @@
 """Run real HA editor and device adapters against isolated fixtures."""
 
 from copy import deepcopy
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -24,7 +25,13 @@ async def test_validate_blocks(hass, key):
     assert invalid["issues"][0]["message"]
 
 
-async def test_device_choices(hass):
+@pytest.mark.parametrize("missing_service_catalog", [False, True])
+async def test_device_choices(hass, monkeypatch, missing_service_catalog):
+    if missing_service_catalog:
+        monkeypatch.setattr(
+            "homeassistant.components.websocket_api.automation.async_get_services_for_target",
+            AsyncMock(side_effect=ModuleNotFoundError("missing optional integration")),
+        )
     entry = MockConfigEntry(domain="light")
     entry.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(

@@ -44,7 +44,7 @@ def _issue(path, message: str) -> dict[str, str]:
     return {"path": ".".join(map(str, path)), "message": message[:512]}
 
 
-def _slots(block: dict):
+def block_slots(block: dict):
     """Walk only HA block slots, never user variables, service data or event payloads."""
     for key in ("conditions", "and", "or", "not", "if", "while", "until"):
         if key in block:
@@ -55,12 +55,12 @@ def _slots(block: dict):
     if "wait_for_trigger" in block:
         yield "triggers", ["wait_for_trigger"], block["wait_for_trigger"]
     if isinstance(repeat := block.get("repeat"), dict):
-        for kind, path, children in _slots(repeat):
+        for kind, path, children in block_slots(repeat):
             yield kind, ["repeat", *path], children
     cases = block.get("choose", [])
     for index, case in enumerate(cases if isinstance(cases, list) else [cases]):
         if isinstance(case, dict):
-            for kind, path, children in _slots(case):
+            for kind, path, children in block_slots(case):
                 yield kind, ["choose", index, *path], children
 
 
@@ -78,7 +78,7 @@ async def _locate_errors(hass: HomeAssistant, kind: Block, blocks, prefix: list,
                 path = path[1:]
             elif isinstance(block, dict) and kind != "triggers":
                 before = len(issues)
-                for child_kind, slot, children in _slots(block):
+                for child_kind, slot, children in block_slots(block):
                     await _locate_errors(hass, child_kind, children, [*location, *slot], issues)
                 if len(issues) > before:
                     continue
@@ -166,8 +166,15 @@ async def async_choices(hass: HomeAssistant, args: dict[str, str]) -> dict:
                 config = {k: v for k, v in block.items() if k != "metadata"}
                 rows.append({"config": config, "fields": _fields(capabilities.get("extra_fields", []))})
 
-        suggestions = await suggest(hass, target, True)
-        catalog = await descriptions(hass)
+        try:
+            suggestions = await suggest(hass, target, True)
+            catalog = await descriptions(hass)
+        except ModuleNotFoundError:
+            # HA service descriptions load feature enums for unrelated optional integrations.
+            # Keep the device actions and other choices if that catalog cannot be loaded.
+            if kind != "action":
+                raise
+            continue
         for name in sorted(suggestions):
             if kind == "action":
                 domain, _, key = name.partition(".")
