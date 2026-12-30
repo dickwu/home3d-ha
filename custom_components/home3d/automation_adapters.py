@@ -41,7 +41,13 @@ _HELPERS = {
         "helpers.condition:async_get_all_descriptions",
         "helpers.service:async_get_all_descriptions",
     ),
-    "blueprint": ("components.blueprint.models:DomainBlueprints.async_get_blueprints",),
+    "blueprint": (
+        "components.automation.helpers:async_get_blueprints",
+        "components.automation.config:AUTOMATION_BLUEPRINT_SCHEMA",
+        "components.blueprint.models:DomainBlueprints.async_get_blueprints",
+        "components.blueprint.models:DomainBlueprints.async_add_blueprint",
+        "components.blueprint.models:BlueprintInputs.async_substitute",
+    ),
     "validation": (
         ("helpers.script:async_validate_block_collect_errors",)
         if const.MINOR_VERSION == 12
