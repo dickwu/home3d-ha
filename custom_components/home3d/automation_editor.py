@@ -98,14 +98,14 @@ def _fields(fields: list[dict]) -> list[dict]:
 
 
 async def async_choices(hass: HomeAssistant, args: dict[str, str]) -> dict:
-    """Resolve pins locally. Only enumerate device triggers and target-specific suggestions."""
+    """Resolve pins locally. Return insertable device blocks and target-specific suggestions."""
     from homeassistant.components.device_automation import (
         DeviceAutomationType,
         _async_get_device_automation_capabilities,
     )
     from homeassistant.components.device_automation.exceptions import DeviceNotFound
-    from homeassistant.components.websocket_api.automation import async_get_triggers_for_target
-    from homeassistant.helpers.trigger import async_get_all_descriptions
+    from homeassistant.components.websocket_api import automation
+    from homeassistant.helpers import condition, service, trigger
 
     device_id = args.get("device_id")
     if ref := args.get("entity_id"):
@@ -114,26 +114,37 @@ async def async_choices(hass: HomeAssistant, args: dict[str, str]) -> dict:
             raise SignatureError("not_found")
         device_id = entry.device_id if entry else None
 
-    choices = []
-    if device_id:
-        try:
-            triggers = await async_device_automations(hass, "trigger", device_id)
-        except DeviceNotFound as err:
-            raise SignatureError("not_found") from err
-        for trigger in triggers:
-            capabilities = await _async_get_device_automation_capabilities(
-                hass, DeviceAutomationType.TRIGGER, trigger
-            )
-            config = {k: v for k, v in trigger.items() if k != "metadata"}
-            choices.append({"config": config, "fields": _fields(capabilities.get("extra_fields", []))})
-
+    choices = {"triggers": [], "conditions": [], "actions": []}
     target = {key: [value] for key, value in args.items()}
-    suggestions = await async_get_triggers_for_target(hass, target, True)
-    descriptions = await async_get_all_descriptions(hass)
-    for name in sorted(suggestions):
-        description = descriptions.get(name, {})
-        fields = [{"name": key, **value} for key, value in description.get("fields", {}).items()]
-        options = {field["name"]: field["default"] for field in fields if "default" in field}
-        config = {"trigger": name, "target": target, "options": options}
-        choices.append({"config": config, "fields": _fields(fields)})
-    return mask_result({"triggers": choices}, None)
+    for kind, suggest, descriptions in (
+        ("trigger", automation.async_get_triggers_for_target, trigger.async_get_all_descriptions),
+        ("condition", automation.async_get_conditions_for_target, condition.async_get_all_descriptions),
+        ("action", automation.async_get_services_for_target, service.async_get_all_descriptions),
+    ):
+        rows = choices[kind + "s"]
+        if device_id:
+            try:
+                blocks = await async_device_automations(hass, kind, device_id)
+            except DeviceNotFound as err:
+                raise SignatureError("not_found") from err
+            for block in blocks:
+                capabilities = await _async_get_device_automation_capabilities(
+                    hass, DeviceAutomationType[kind.upper()], block
+                )
+                config = {k: v for k, v in block.items() if k != "metadata"}
+                rows.append({"config": config, "fields": _fields(capabilities.get("extra_fields", []))})
+
+        suggestions = await suggest(hass, target, True)
+        catalog = await descriptions(hass)
+        for name in sorted(suggestions):
+            if kind == "action":
+                domain, _, key = name.partition(".")
+                description = catalog.get(domain, {}).get(key)
+            else:
+                description = catalog.get(name)
+            fields = [{"name": key, **value} for key, value in (description or {}).get("fields", {}).items()]
+            config = {kind: name, "target": target}
+            if kind != "action":
+                config["options"] = {f["name"]: f["default"] for f in fields if "default" in f}
+            rows.append({"config": config, "fields": _fields(fields)})
+    return mask_result(choices, None)

@@ -31,6 +31,11 @@ _HELPERS = {
         "components.device_automation:DeviceAutomationType",
         "components.device_automation:_async_get_device_automation_capabilities",
         "components.websocket_api.automation:async_get_triggers_for_target",
+        "components.websocket_api.automation:async_get_conditions_for_target",
+        "components.websocket_api.automation:async_get_services_for_target",
+        "helpers.trigger:async_get_all_descriptions",
+        "helpers.condition:async_get_all_descriptions",
+        "helpers.service:async_get_all_descriptions",
     ),
     "blueprint": ("components.blueprint.models:DomainBlueprints.async_get_blueprints",),
     "validation": (
