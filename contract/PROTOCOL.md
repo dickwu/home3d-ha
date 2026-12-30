@@ -314,3 +314,130 @@ cleared), `room_at_ms`, `tags_at_ms`, `name_at_ms`, `room_actor`, `tags_actor` a
 IDs when supplied). Compare room, tags and name independently. Echo the originating
 timestamp for App writes so a delayed echo cannot undo a more recent edit.
 The effective area in registry.sync remains authoritative for authorization.
+
+### Home Assistant automation bridge
+
+Only the authenticated tunnel carries these frames. REST under
+`/v1/homes/{home_id}/ha/` derives actor and installation from the session.
+No caller-selected service, transport command, URL or file path. P1 implements
+the capability probe and the reads specified below. Other recognized operations pass their guards and
+return `unsupported_ha` without reading configs or changing HA.
+
+* `automation.query {request_id,member_id,device_id,op,args}`. GET capabilities
+  maps to `capabilities` and reports HA version, support and available helpers.
+  GET automations/scripts/scenes maps to singular `.list` with {} or `.get`
+  with {id}. GET traces maps to trace.list {id} or trace.get {id,run_id}.
+  Other reads are blueprint.list {}, related {entity_id}, device-automations
+  {device_id} (HA device), and POST validate {config} (managers only).
+  Members can see all items and traces. Mask hidden references including names,
+  states and attributes inside configs and traces in HA before returning results.
+* `automation.execute {command}` uses the backend envelope domain
+  `home3d.automation.v1`. Required signed fields are link_id, tunnel_epoch,
+  policy_epoch, actor (member ID), device_id, command_id, op, target (id),
+  base_hash (unquoted If-Match), payload_json (UTF-8 JSON object serialized
+  as a string), payload_hash (b64u SHA-256 of those exact UTF-8 bytes),
+  expires_at (at most 120 seconds away). Optional approval is {nonce,expires_at,sig}.
+  PUT maps to singular .save with the config object, DELETE to .delete,
+  POST to .run or automation.enable/disable. Non-save payload is {}.
+  Require active owner/admin and remote access, serialize, rate limit, deduplicate
+  command_id and recheck authority before dispatch. Never queue offline.
+  Sensitive saves and runs require home3d.approval.v1 with entity_id=target,
+  action=op, member_id=actor and params={base_hash,payload_hash}, using the
+  enrolled device approval key and a single-use 60-second nonce issued by
+  POST /v1/approvals/challenge. Verify the approval in both backend and HA.
+  Resolve run contents locally or fail closed. In P0 all runs require approval.
+  IDs are 1–128 ASCII letters, digits, underscores or hyphens. If-Match is a
+  quoted SHA-256 digest (43 b64u or 64 hex characters). For approval, hash
+  the compact UTF-8 payload serialized by the backend (serde_json object).
+  The decoded body schema is messages.schema.json#/$defs/automationCommand.
+* `automation.result` echoes exactly one request_id (read) or command_id (write)
+  and exactly one data object or error code. Config limit 256 KiB, depth 20.
+  Errors include bad_request, forbidden, expired, stale_policy, unsupported_ha,
+  confirmation_required, read_only_yaml, validation_failed and version_conflict
+  (HTTP 412). Audit metadata only, never a config, PIN or approval.
+
+#### P1 read results
+
+REST returns the tunnel data object directly (see fixtures/automation.json).
+List and related return HAList. Resolve related in HA using both the visible
+entity and its registry device, deduplicating by item. The entity_id prefix
+identifies the domain. Use the opaque, cross-domain unique id unchanged for
+detail and trace requests. Only automations and scripts have traces.
+Enabled applies to automations. Unavailable metadata is null. editable means
+manager and editor-addressable, always false for YAML-only items. P1 has no
+mutations. HADetail includes the item plus a SHA-256 hex digest of the original
+compact UTF-8 JSON config with sorted keys, before redaction. Render the returned
+JSON as YAML. Redacted values appear as [redacted].
+Trace list returns HARuns newest first. With run_id return HATrace, including
+repeated steps in timestamp order. Times are ISO 8601. Only structural paths,
+timings, status and error flags leave HA. Omit variables, context, error text
+and raw service data. Set truncated when runs or steps were omitted.
+
+#### P2 automation editor
+
+Only owner/admin may validate, request device trigger choices or mutate.
+GET device-automations accepts exactly one of device_id or entity_id (a pin,
+resolved in HA). Return HADeviceTriggers. Each choice has an insertable
+trigger config and HA capability fields (name, required, optional selector).
+POST validate returns HAValidation, including the backend-computed payload_hash
+of config using the same serialization as save. Show sensitive action names
+and obtain approval for that digest before saving. Issues use zero-based dot
+paths such as triggers.0.entity_id, retaining the input section spelling.
+Create and duplicate use PUT with a fresh target new_<32 lowercase hex digits>,
+64 zeroes as base_hash and no config id. HA assigns the suffix as its file id
+and refuses collisions. Updates use the opaque catalog id and unmodified file id.
+Save, enable and disable return HADetail. Delete returns {}. Never persist
+redaction placeholders. Blueprint-backed automations remain outside this editor.
+For structured failures the tunnel data object is HAEditorError. REST passes
+it through with status 412 (version_conflict, current detail if available)
+or 422 (validation_failed, issues). Bare tunnel errors remain supported.
+
+#### P3 nested automation editor and manual run
+
+HADeviceTriggers also returns conditions and actions arrays using the same
+config/fields shape. These include device blocks and applicable target
+suggestions. Preserve singleton blocks, aliases, unknown keys and list order
+across nested edits. Validation paths use dotted keys and zero-based indices,
+for example action.0.choose.1.sequence.0.target.
+
+POST automations/{id} with If-Match and {command_id,action:"run",approval}
+requires an active owner/admin and home3d.approval.v1 on every run. Confirm
+the saved automation and list sensitive actions before signing. Bind
+automation.run to the saved hash and the payload hash of UTF-8 {}. HA checks
+the current version and dispatches only automation.trigger to the resolved
+automation entity. Success returns HADetail and indicates dispatch, not
+completion. No caller-supplied variables, service, or condition override.
+
+#### P4 scripts and scenes
+
+POST validate and the corresponding query args accept an optional domain
+(automation by default, script or scene). The payload_hash still covers only
+config. Use the P2 create, duplicate, conflict and delete conventions on
+scripts/{id} and scenes/{id}. HA owns the script mapping key outside config.
+Scenes retain their id on update and omit it on create. Preserve script fields,
+mode and sequence, and scalar or structured scene entity states and attributes.
+Save approval binds script.save or scene.save. Every run follows P3 with
+script.run or scene.run and an empty payload, dispatching only the matching
+domain's turn_on for the resolved entity. Enable and disable remain exclusive
+to automations. Blueprint inputs remain outside this editor.
+
+#### P5 automation blueprints
+
+These editor operations require an active owner/admin with remote access.
+GET blueprints (blueprint.list {}) returns HABlueprints. Each path is an
+installed automation catalog key only. Never resolve caller paths on disk.
+Flatten input sections, retaining HA selector descriptors and defaults.
+POST blueprints/substitute (blueprint.substitute {config}) previews the full
+automation draft, returning HABlueprintPreview or 422 HAEditorError. Never
+execute the preview. Use the installed blueprint for validation and sensitivity
+checks. Preserve use_blueprint.path and edit use_blueprint.input in place,
+saving the original unexpanded draft through automation.save. Require approval
+for blueprint saves and runs. Do not return secrets in previews or inputs.
+
+POST blueprints/import {command_id,url} with If-Match of 64 quoted zeroes
+signs blueprint.import with target automation, zero base hash and payload
+{url}. Return the installed HABlueprint. Only canonical HTTPS raw.githubusercontent.com
+owner/repo/ref/...yaml URLs (ASCII path segments, no dot segments, credentials,
+ports, query, fragment or redirects) are allowed. Limit download to 256 KiB.
+Install new automation blueprints only, never overwrite. Audit host only
+alongside standard operation metadata. No offline queue.

@@ -1,5 +1,9 @@
 {
   "tunnel_in": [
+    {"type": "automation.query", "request_id": "req_a", "member_id": "mem_1", "device_id": "dev_1", "op": "capabilities", "args": {}},
+    {"type": "automation.execute", "command": {"d": "home3d.automation.v1", "k": "backend-1", "b": "eyJsaW5rX2lkIjoibGlua18xIiwidHVubmVsX2Vwb2NoIjo0LCJwb2xpY3lfZXBvY2giOjUsImFjdG9yIjoibWVtXzEiLCJkZXZpY2VfaWQiOiJkZXZfMSIsImNvbW1hbmRfaWQiOiJjbWRfYSIsIm9wIjoiYXV0b21hdGlvbi5zYXZlIiwidGFyZ2V0IjoiZW50cnkiLCJiYXNlX2hhc2giOiJSQk52bzFXelo0b1JScTBXOS1oa25wVDdUOElmNTM2REVNQmc5aHlxXzRvIiwicGF5bG9hZF9qc29uIjoie30iLCJwYXlsb2FkX2hhc2giOiJSQk52bzFXelo0b1JScTBXOS1oa25wVDdUOElmNTM2REVNQmc5aHlxXzRvIiwiZXhwaXJlc19hdCI6MTcwMDAwMDEyMH0", "s": "AA"}},
+    {"type": "automation.query", "request_id": "req_s", "member_id": "mem_1", "device_id": "dev_1", "op": "validate", "args": {"domain": "script", "config": {"alias": "Light", "sequence": [{"action": "light.turn_on", "target": {"entity_id": "light.entry"}}]}}},
+    {"type": "automation.query", "request_id": "req_c", "member_id": "mem_1", "device_id": "dev_1", "op": "validate", "args": {"domain": "scene", "config": {"name": "Evening", "entities": {"light.entry": {"state": "on", "brightness": 128}}}}},
     {"type": "link.challenge", "nonce": "AAAA"},
     {"type": "link.ok", "home_id": "home_lake", "tunnel_epoch": 4, "next_token": "BBBB"},
     {"type": "trust.push", "backend_key": {"d": "home3d.backend-key.v1", "k": "root-online", "b": "e30", "s": "AA"}},
@@ -15,6 +19,8 @@
     {"type": "error", "code": "link_frozen"}
   ],
   "tunnel_out": [
+    {"type": "automation.result", "request_id": "req_a", "data": {"version": "2026.12.3", "supported": true}},
+    {"type": "automation.result", "command_id": "cmd_a", "error": "unsupported_ha"},
     {"type": "link.proof", "link_id": "link_1", "nonce": "AAAA", "sig": "AA", "version": "0.1.0", "token": null},
     {"type": "link.token_stored", "token_sha256": "AAAA"},
     {"type": "health", "t": 1798070000, "nonce": "AAAA"},

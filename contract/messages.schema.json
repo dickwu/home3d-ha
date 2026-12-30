@@ -586,6 +586,265 @@
             "type",
             "command"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "automation.query"
+            },
+            "request_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "member_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "device_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "op": {
+              "enum": [
+                "capabilities",
+                "blueprint.list",
+                "blueprint.substitute",
+                "related",
+                "device-automations",
+                "trace.list",
+                "trace.get",
+                "validate",
+                "automation.list",
+                "automation.get",
+                "script.list",
+                "script.get",
+                "scene.list",
+                "scene.get"
+              ]
+            },
+            "args": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "request_id",
+            "member_id",
+            "device_id",
+            "op",
+            "args"
+          ],
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "capabilities",
+                    "blueprint.list",
+                    "automation.list",
+                    "script.list",
+                    "scene.list"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "related"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "entity_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "entity_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "device-automations"
+                  ]
+                },
+                "args": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "device_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      },
+                      "required": [
+                        "device_id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "entity_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      },
+                      "required": [
+                        "entity_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "trace.list",
+                    "automation.get",
+                    "script.get",
+                    "scene.get"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "trace.get"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "run_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "run_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {"const": "blueprint.substitute"},
+                "args": {
+                  "type": "object",
+                  "required": ["config"],
+                  "properties": {"config": {"type": "object"}},
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "validate"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "enum": ["automation", "script", "scene"]
+                    },
+                    "config": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "config"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "automation.execute"
+            },
+            "command": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/envelope"
+                },
+                {
+                  "properties": {
+                    "d": {
+                      "const": "home3d.automation.v1"
+                    },
+                    "b": {
+                      "type": "string",
+                      "description": "Base64url of the signed automationCommand JSON. Validate after signature verification."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "command"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -868,6 +1127,65 @@
             "type",
             "command_id",
             "status"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "automation.result"
+            },
+            "request_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "command_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "data": {
+              "type": "object"
+            },
+            "error": {
+              "type": "string",
+              "pattern": "^[a-z_]{1,64}$"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "request_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "command_id"
+                  ]
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "data"
+                  ]
+                },
+                {
+                  "required": [
+                    "error"
+                  ]
+                }
+              ]
+            }
           ]
         }
       ]
@@ -1325,6 +1643,110 @@
         "user",
         "plugin"
       ]
+    },
+    "automationCommand": {
+      "type": "object",
+      "properties": {
+        "link_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "tunnel_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actor": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "device_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "command_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "op": {
+          "enum": [
+            "blueprint.import",
+            "automation.save",
+            "automation.delete",
+            "automation.run",
+            "script.save",
+            "script.delete",
+            "script.run",
+            "scene.save",
+            "scene.delete",
+            "scene.run",
+            "automation.enable",
+            "automation.disable"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "base_hash": {
+          "type": "string",
+          "pattern": "^([a-zA-Z0-9_-]{43}|[a-fA-F0-9]{64})$"
+        },
+        "payload_json": {
+          "type": "string",
+          "maxLength": 262144,
+          "contentMediaType": "application/json"
+        },
+        "payload_hash": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "approval": {
+          "type": "object",
+          "properties": {
+            "nonce": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "expires_at": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sig": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "nonce",
+            "expires_at",
+            "sig"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "link_id",
+        "tunnel_epoch",
+        "policy_epoch",
+        "actor",
+        "device_id",
+        "command_id",
+        "op",
+        "target",
+        "base_hash",
+        "payload_json",
+        "payload_hash",
+        "expires_at"
+      ],
+      "additionalProperties": false
     }
   }
 }

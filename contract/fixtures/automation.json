@@ -1,0 +1,72 @@
+{
+  "HAList": {
+    "items": [
+      {
+        "id": "automation_evening",
+        "entity_id": "automation.evening",
+        "name": "Evening",
+        "enabled": true,
+        "last_triggered": "2026-12-01T18:00:00+00:00",
+        "mode": "single",
+        "source": "yaml",
+        "editable": false
+      }
+    ]
+  },
+  "HADetail": {
+    "item": {
+      "id": "automation_evening",
+      "entity_id": "automation.evening",
+      "name": "Evening",
+      "enabled": true,
+      "last_triggered": "2026-12-01T18:00:00+00:00",
+      "mode": "single",
+      "source": "yaml",
+      "editable": false
+    },
+    "config": {
+      "alias": "Evening",
+      "triggers": [],
+      "actions": [
+        {
+          "action": "light.turn_on",
+          "target": {
+            "entity_id": "light.entry"
+          }
+        }
+      ]
+    },
+    "hash": "908556de9dd6f94d52ccdb966b68e5ce4cf5185deb0878fd421b18f372dec9d4"
+  },
+  "HARuns": {
+    "runs": [
+      {
+        "run_id": "run1",
+        "start": "2026-12-01T18:00:00+00:00",
+        "finish": "2026-12-01T18:00:01+00:00",
+        "state": "stopped",
+        "script_execution": "finished",
+        "last_step": "action/0"
+      }
+    ],
+    "truncated": false
+  },
+  "HATrace": {
+    "run": {
+      "run_id": "run1",
+      "start": "2026-12-01T18:00:00+00:00",
+      "finish": "2026-12-01T18:00:01+00:00",
+      "state": "stopped",
+      "script_execution": "finished",
+      "last_step": "action/0"
+    },
+    "steps": [
+      {
+        "path": "action/0",
+        "timestamp": "2026-12-01T18:00:00+00:00",
+        "error": false
+      }
+    ],
+    "truncated": false
+  }
+}

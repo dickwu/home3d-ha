@@ -1,15 +1,18 @@
 {
   "files": {
     "PERMISSIONS.md": "0f14ab7b9cba1c5b00eb64a9f583c2ea46cabde8122be77d30f0fac92291c2b2",
-    "PROTOCOL.md": "90ff9fe76517887af304f1ec6bbaf93b7344534869fb43c637bed2c4b21da068",
+    "PROTOCOL.md": "0bb1d0383af268adf43998b30047edd3527d75ebeded9c8bd79cd572a6d7cba4",
+    "fixtures/automation.json": "d23709f62f2a008022aec6fa808676c752009524758e870531dff138df28df86",
+    "fixtures/blueprints.json": "17d843b9647f6661227c7df949d67a2a27b43ac659e10d2c6d1250ece64be3e1",
     "fixtures/device-push.json": "61c8bddf4ed307d87f15d6e73e9c20871d9aaca88f498e69c5de663e3011dae8",
-    "fixtures/frames.json": "11920eab7ea7546b65b63c2db3550001a90fda4cc182b7e36b1219778af16044",
+    "fixtures/editor.json": "0e8bedba4d99a24844c5fe6ea2c443431401360f8884f56caee1989810ae7df5",
+    "fixtures/frames.json": "899860cd483dc13411d401c36d4897e3b4fa722898a3bf0621660ea33661186c",
     "fixtures/homes.json": "bacc0de90e45d79b4663b79f07f3ec3b207084e2affa26abd9ef28e6ae4ecab8",
     "fixtures/layout.json": "9fb5e6e9a7a8128517c4d48e87cb2d1c269e9504231c228e12163b79497f4f1a",
     "fixtures/login.json": "d34b925274a933f67ea958e8383d49af9df2d90777b6613605fb071d508fe6e1",
     "fixtures/sync.json": "3c64c18a8fe53522e65c93bc72a4592a92fbbb8b999ccf8771a05e4b0fc98582",
-    "messages.schema.json": "99598b675e1bdf5bc2e53078ddffbc71a80e40efcecaea98482a9046c297fe63",
-    "openapi.yaml": "74024fdf918e17f0c7178d14d6085efe6b1a68063f65cb2fb60cc665767949ba",
+    "messages.schema.json": "e4c849beb7b258eec54b4a60a759c0fa857043d682ec2f69c62431071810c80d",
+    "openapi.yaml": "dbbf9eb4e346c5e0d6f7803664c5af074a2974e308a985d03d1d8ced11a920e9",
     "vectors/fingerprints.json": "a3ae99b149b3aa802a94903fd6a918073ba0ecd3faad49e9f71d366ad66e95d8",
     "vectors/permissions.json": "b7da7d8d2fe2a5fe6c220bbd7e5e6010e35d058800acbf07df4cb1442d610184",
     "vectors/phase3_viewer.json": "1cad9b4b051e12f1b139dad9f30cf55320ae3c40bcd28abc13f352eb3e6cee9c",
@@ -18,7 +21,7 @@
     "vectors/signatures.swift.json": "bf465fc02bce3feb0b643f159b697ef0a71a42868751bc8cc82eb61abb8d6d3c",
     "vectors_tool.py": "e063e98e9fa3003098c5c8f8a73e9c4b24949f1276bfb074b940aa7bf54d2a05"
   },
-  "source_branch": "feature/scan-floors-stairs",
-  "source_commit": "caab0c44c6516f23ade703691143dc398c40ad6a",
+  "source_branch": "feat/ha-automation",
+  "source_commit": "0dcf0c6c477f10e87237ac81347509107f507b32",
   "source_repo": "wu/home3d-backend"
 }
